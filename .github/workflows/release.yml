@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [gradle.properties, 'release-notes/**', .github/workflows/release.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check for a new version
+        id: check
+        run: |
+          version=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          released=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$released"; then
+            echo "v$version is already released"
+          elif [ ! -f "release-notes/$version.md" ]; then
+            echo "No release-notes/$version.md, so nothing to release"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.publish
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - if: steps.check.outputs.publish
+        run: ./gradlew build
+      - name: Publish release
+        if: steps.check.outputs.publish
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          bash release-notes/install.sh > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" "build/libs/itemforge-$VERSION.jar" \
+            --target "$GITHUB_SHA" --title "Item Forge $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
