@@ -1,5 +1,7 @@
 # Item Forge (Fabric 1.21.11, client side)
 
+A client-side Fabric mod for Minecraft 1.21.11 with a visual item editor: custom enchantments, coloured names and lore, attributes, effects and presets.
+
 Press **I** in game (rebind in Controls), pick an item, edit it.
 
 ## Build
