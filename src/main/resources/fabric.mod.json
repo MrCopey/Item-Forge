@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "itemforge",
+  "version": "${version}",
+  "name": "Item Forge",
+  "description": "A visual client-side item editor.",
+  "environment": "client",
+  "entrypoints": { "client": ["dev.itemforge.ItemForgeClient"] },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
