@@ -5,7 +5,9 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
+import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -59,6 +61,7 @@ public abstract class ForgeScreen extends Screen {
         clip = null;
         hits.clear();
         focusSeen = false;
+        helpText = null;
         if (modal != null) {
             mx = -1000;
             my = -1000;
@@ -70,10 +73,30 @@ public abstract class ForgeScreen extends Screen {
             mx = mouseX;
             my = mouseY;
             clip = null;
+            helpText = null;
             ctx.fill(0, 0, width, height, 0xB0000000);
             modal.run();
         }
         if (!focusSeen) focus = null;
+        if (helpText != null) drawHelp();
+    }
+
+    private String helpTitle;
+    private String helpText;
+
+    /** Explains a control when the mouse is over it. */
+    void help(int x, int y, int w, int h, String title, String text) {
+        if (text != null && hover(x, y, w, h)) {
+            helpTitle = title;
+            helpText = text;
+        }
+    }
+
+    private void drawHelp() {
+        List<OrderedText> lines = new ArrayList<>();
+        lines.add(Text.literal(helpTitle).formatted(Formatting.AQUA).asOrderedText());
+        lines.addAll(textRenderer.wrapLines(Text.literal(helpText), Math.min(190, width / 2)));
+        ctx.drawOrderedTooltip(textRenderer, lines, mx, my);
     }
 
     @Override

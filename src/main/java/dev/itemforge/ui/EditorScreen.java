@@ -9,6 +9,7 @@ import dev.itemforge.StyledLine;
 import net.minecraft.command.argument.ItemStringReader;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.item.Item;
+import net.minecraft.item.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.tooltip.TooltipType;
 import net.minecraft.registry.Registries;
@@ -26,8 +27,69 @@ import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 public class EditorScreen extends ForgeScreen {
-    private static final String[] TABS = {"Name & Lore", "Enchants", "Attributes", "General", "Tools/Combat",
-            "Wearable", "Food", "Totem", "Potion", "Special", "Tooltip & Raw", "Presets"};
+    private static final String[] TABS = {"Name & text", "Enchants", "Stats", "Basics", "Tools",
+            "Wearing", "Food", "Totem", "Potion", "Special", "Info box", "Presets"};
+    private static final Item[] TAB_ICONS = {Items.NAME_TAG, Items.ENCHANTED_BOOK, Items.DIAMOND_SWORD,
+            Items.CRAFTING_TABLE, Items.IRON_PICKAXE, Items.IRON_CHESTPLATE, Items.GOLDEN_APPLE, Items.TOTEM_OF_UNDYING,
+            Items.POTION, Items.FIREWORK_ROCKET, Items.PAPER, Items.CHEST};
+    private static final String[] TAB_HELP = {
+            "The item's name and the description lines under it.",
+            "Add enchantments, even ones this item cannot normally have.",
+            "Change numbers like attack damage, health or speed while the item is used.",
+            "Durability, stack size, rarity and looks.",
+            "Mining, combat and adventure mode rules.",
+            "Let the item be worn, dyed or trimmed.",
+            "Make the item edible and choose what eating it does.",
+            "Make the item save you from death, like a Totem of Undying.",
+            "Choose what potions and tipped arrows do.",
+            "Player heads, fireworks, shields and furnaces.",
+            "Hide parts of the pop-up you see when hovering the item.",
+            "Ready-made items, and ones you have saved."};
+
+    /** What each setting does, shown on hover. */
+    private static final Map<String, String> HELP = Map.ofEntries(
+            Map.entry("name_as_item_name", "Makes your name the item's normal name, so it is not shown in italics."),
+            Map.entry("unbreakable", "The item never wears out."),
+            Map.entry("glint", "The purple enchanted shine. Turn it on or off whatever the enchantments are."),
+            Map.entry("rarity", "Sets the colour of the item's name."),
+            Map.entry("max_stack", "How many fit in one inventory slot."),
+            Map.entry("max_damage", "How much use the item takes before it breaks."),
+            Map.entry("damage", "How worn the item already is. 0 is brand new."),
+            Map.entry("repair_cost", "Extra experience levels an anvil charges for this item."),
+            Map.entry("item_model", "Makes this item look like a different one."),
+            Map.entry("model_data", "A number that texture packs use to swap the look. Ignore it without a pack."),
+            Map.entry("mine_speed", "How fast it breaks blocks. A diamond pickaxe is 8."),
+            Map.entry("disable_shield", "Hitting a shield with this stops it working for this many seconds."),
+            Map.entry("enchantable", "Higher numbers get better results from an enchanting table."),
+            Map.entry("cooldown", "Seconds you must wait before using it again."),
+            Map.entry("can_break", "In adventure mode, the blocks this item may break."),
+            Map.entry("can_place", "In adventure mode, the blocks this item may be placed on."),
+            Map.entry("equip_slot", "Where on the body the item can be worn."),
+            Map.entry("glider", "Lets you glide while wearing it. Set where it is worn too."),
+            Map.entry("fireproof", "The dropped item does not burn in fire or lava."),
+            Map.entry("dye", "Colour for leather armour and other dyeable items."),
+            Map.entry("trim_material", "The colour of the armour trim. Needs a pattern too."),
+            Map.entry("trim_pattern", "The shape of the armour trim. Needs a material too."),
+            Map.entry("edible", "Lets any item be eaten."),
+            Map.entry("nutrition", "Hunger restored. 2 points is one drumstick."),
+            Map.entry("saturation", "How long before you get hungry again."),
+            Map.entry("eat_seconds", "How long eating takes."),
+            Map.entry("always_eat", "Can be eaten even with a full hunger bar."),
+            Map.entry("totem", "Stops you dying while you hold it, then gets used up."),
+            Map.entry("totem_clear", "Removes your current effects before adding the new ones."),
+            Map.entry("potion", "The starting potion type."),
+            Map.entry("potion_color", "Colour of the liquid."),
+            Map.entry("skull_owner", "For player heads: whose face to show."),
+            Map.entry("rocket_flight", "Higher numbers fly further."),
+            Map.entry("rocket_shape", "The shape of the firework burst."),
+            Map.entry("rocket_color", "Colour of the burst."),
+            Map.entry("rocket_trail", "Sparks leave trails."),
+            Map.entry("rocket_twinkle", "Sparks crackle."),
+            Map.entry("shield_color", "Background colour of a shield."),
+            Map.entry("fuel_item", "For furnaces: fuel already inside when you place it."),
+            Map.entry("fuel_count", "How many of the fuel item."),
+            Map.entry("note_sound", "For player heads: the sound a note block under it plays."),
+            Map.entry("hide_tooltip", "Shows nothing at all when hovering the item."));
     private static final int[] PALETTE = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00,
             0xAAAAAA, 0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
 
@@ -94,16 +156,28 @@ public class EditorScreen extends ForgeScreen {
         }
         button(width - 80, 3, 76, 15, "Reset all", false, () -> load(new ItemSpec()));
 
-        int tabH = Math.min(18, (bottom - top) / TABS.length);
+        int tabH = Math.min(19, (bottom - top) / TABS.length);
         for (int i = 0; i < TABS.length; i++) {
-            int index = i;
-            button(3, top + i * tabH, 78, tabH - 1, TABS[i], tab == i, () -> {
+            int index = i, ty = top + i * tabH;
+            boolean over = hover(3, ty, 92, tabH - 1);
+            box(3, ty, 92, tabH - 1, tab == i ? 0xFF4B3A99 : over ? 0xFF303049 : PANEL_2,
+                    tab == i ? ACCENT : over ? ACCENT_2 : BORDER);
+            var m = ctx.getMatrices();
+            m.pushMatrix();
+            m.translate(6, ty + (tabH - 13) / 2f);
+            m.scale(0.75f, 0.75f);
+            ctx.drawItem(new ItemStack(TAB_ICONS[i]), 0, 0);
+            m.popMatrix();
+            fitted(TABS[i], 22, ty + (tabH - 9) / 2, 70, TEXT);
+            click(3, ty, 92, tabH - 1, () -> {
                 tab = index;
                 scroll = 0;
+                unfocus();
             });
+            help(3, ty, 92, tabH - 1, TABS[i], TAB_HELP[i]);
         }
 
-        int cx = 84, cw = width - cx - previewW - 6;
+        int cx = 98, cw = width - cx - previewW - 6;
         box(cx, top, cw, bottom - top, PANEL, BORDER);
         left = cx + 6;
         right = cx + cw - 6;
@@ -294,12 +368,14 @@ public class EditorScreen extends ForgeScreen {
     private void input(String label, String key, String hint) {
         int lw = Math.min(96, (right - left) / 2);
         fitted(label, left, y + 4, lw - 4, TEXT);
+        help(left, y, right - left, 15, label, HELP.get(key));
         field("v:" + key, left + lw, y, right - left - lw, hint, () -> spec.get(key), s -> spec.set(key, s));
         y += 18;
     }
 
     private void flag(String label, String key) {
         toggle(left, y, right - left, label, spec.on(key), on -> spec.set(key, on ? "true" : ""));
+        help(left, y, right - left, 15, label, HELP.get(key));
         y += 17;
     }
 
@@ -307,6 +383,7 @@ public class EditorScreen extends ForgeScreen {
         int lw = Math.min(96, (right - left) / 2);
         fitted(label, left, y + 4, lw - 4, TEXT);
         String now = spec.get(key);
+        help(left, y, right - left, 15, label, HELP.get(key));
         button(left + lw, y, right - left - lw, 15, now.isEmpty() ? "Default" : pretty(now), !now.isEmpty(),
                 () -> pick(label, List.of(options), v -> spec.set(key, v)));
         y += 18;
@@ -320,6 +397,7 @@ public class EditorScreen extends ForgeScreen {
     private void color(String label, String key) {
         int lw = Math.min(96, (right - left) / 2);
         fitted(label, left, y + 4, lw - 4, TEXT);
+        help(left, y, right - left, 15, label, HELP.get(key));
         String now = spec.get(key);
         int rgb = now.isEmpty() ? -1 : Integer.parseInt(now);
         if (rgb >= 0) box(left + lw, y, 15, 15, 0xFF000000 | rgb, TEXT);
@@ -330,7 +408,14 @@ public class EditorScreen extends ForgeScreen {
     }
 
     private static String pretty(String id) {
-        return id.replace("minecraft:", "").replace('_', ' ');
+        return switch (id) {
+            case "true" -> "Always on";
+            case "false" -> "Always off";
+            case "add_value" -> "Add amount";
+            case "add_multiplied_base" -> "% of base";
+            case "add_multiplied_total" -> "% of total";
+            default -> id.replace("minecraft:", "").replace('_', ' ');
+        };
     }
 
     // ---- name & lore ----
@@ -340,7 +425,7 @@ public class EditorScreen extends ForgeScreen {
         lineField("name", spec.name, left, right - left, "Custom name...");
         y += 18;
         if (activeLine == spec.name) styleEditor();
-        flag("Use as base item name", "name_as_item_name");
+        flag("Set as default name", "name_as_item_name");
 
         heading("Lore");
         for (int i = 0; i < spec.lore.size(); i++) {
@@ -519,8 +604,8 @@ public class EditorScreen extends ForgeScreen {
     // ---- attributes and effects ----
 
     private void attributeTab() {
-        heading("Attribute modifiers");
-        note("These replace the item's normal stats. Operations: add_value, add_multiplied_base, add_multiplied_total.");
+        heading("Stat boosts");
+        note("These replace the item's normal stats. For percentages, 0.5 means 50% more.");
         int i = 0;
         for (ItemSpec.Attribute a : spec.attributes) {
             String key = "attr" + (i++);
@@ -540,7 +625,7 @@ public class EditorScreen extends ForgeScreen {
                     v -> a.slot = v));
             y += 21;
         }
-        button(left, y, 100, 15, "+ Add modifier", false, () -> spec.attributes.add(new ItemSpec.Attribute()));
+        button(left, y, 100, 15, "+ Add stat", false, () -> spec.attributes.add(new ItemSpec.Attribute()));
         y += 20;
     }
 
@@ -572,35 +657,35 @@ public class EditorScreen extends ForgeScreen {
     private void generalTab() {
         heading("General");
         flag("Unbreakable", "unbreakable");
-        choice("Glint", "glint", "true", "false", "");
+        choice("Shimmer", "glint", "true", "false", "");
         choice("Rarity", "rarity", "common", "uncommon", "rare", "epic", "");
-        input("Max stack", "max_stack", "1 - 99");
+        input("Stack size", "max_stack", "1 - 99");
         if (spec.on("unbreakable")) {
             note("Durability settings are hidden: an unbreakable item never wears down.");
         } else {
-            input("Max durability", "max_damage", "number (stack of 1)");
-            input("Damage taken", "damage", "number");
+            input("Total durability", "max_damage", "number (stack of 1)");
+            input("Wear used up", "damage", "number");
         }
-        input("Anvil cost", "repair_cost", "number");
-        input("Model of item", "item_model", "e.g. diamond_sword");
-        input("Model data", "model_data", "number for packs");
+        input("Anvil penalty", "repair_cost", "number");
+        input("Looks like", "item_model", "e.g. diamond_sword");
+        input("Texture pack ID", "model_data", "number for packs");
     }
 
     private void combatTab() {
         heading("Tools and combat");
         input("Mining speed", "mine_speed", "e.g. 100");
-        input("Shield disable s", "disable_shield", "seconds");
-        input("Enchantability", "enchantable", "for the table");
-        input("Use cooldown s", "cooldown", "seconds");
+        input("Stuns shields (s)", "disable_shield", "seconds");
+        input("Table luck", "enchantable", "for the table");
+        input("Reuse delay (s)", "cooldown", "seconds");
         heading("Adventure mode");
         input("Can break", "can_break", "stone or #logs");
         input("Can place on", "can_place", "grass_block");
-        note("Damage and attack speed are under Attributes.");
+        note("Attack damage and speed are on the Stats tab. Hover over a setting for help.");
     }
 
     private void wearTab() {
         heading("Wearable");
-        choice("Equip slot", "equip_slot", "head", "chest", "legs", "feet", "offhand", "body", "");
+        choice("Wear it on", "equip_slot", "head", "chest", "legs", "feet", "offhand", "body", "");
         flag("Glides like an elytra", "glider");
         flag("Survives fire and lava", "fireproof");
         color("Dye colour", "dye");
@@ -614,9 +699,9 @@ public class EditorScreen extends ForgeScreen {
     private void foodTab() {
         heading("Food");
         flag("Make it edible", "edible");
-        input("Hunger", "nutrition", "4");
-        input("Saturation", "saturation", "2");
-        input("Eat time (s)", "eat_seconds", "1.6");
+        input("Food points", "nutrition", "4");
+        input("Fullness", "saturation", "2");
+        input("Seconds to eat", "eat_seconds", "1.6");
         flag("Edible when full", "always_eat");
         heading("Effects when eaten");
         effectList("eat", spec.eatEffects);
@@ -642,9 +727,9 @@ public class EditorScreen extends ForgeScreen {
 
     private void specialTab() {
         heading("Player head");
-        input("Owner", "skull_owner", "username");
+        input("Player name", "skull_owner", "username");
         heading("Firework rocket");
-        input("Flight", "rocket_flight", "0 - 255");
+        input("Flight time", "rocket_flight", "0 - 255");
         choice("Explosion", "rocket_shape", "small_ball", "large_ball", "star", "creeper", "burst", "");
         color("Colour", "rocket_color");
         flag("Trail", "rocket_trail");
@@ -653,7 +738,7 @@ public class EditorScreen extends ForgeScreen {
         choice("Base colour", "shield_color", "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink",
                 "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black", "");
         heading("Furnace (place to use)");
-        input("Fuel item", "fuel_item", "e.g. coal");
+        input("Fuel inside", "fuel_item", "e.g. coal");
         input("Fuel amount", "fuel_count", "64");
         heading("Head note block sound");
         registryChoice("Sound", "note_sound", Registries.SOUND_EVENT.getIds());
@@ -671,7 +756,7 @@ public class EditorScreen extends ForgeScreen {
             });
             y += 17;
         }
-        heading("Raw components (anything else)");
+        heading("Advanced: raw code");
         note("Typed exactly as inside /give brackets, e.g. swing_animation={type:\"stab\"}");
         field("raw", left, y, right - left, "component=value,component=value", () -> spec.get("raw"),
                 s -> spec.set("raw", s));

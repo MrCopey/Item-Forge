@@ -9,6 +9,7 @@ import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.village.VillagerData;
 
@@ -20,15 +21,15 @@ import java.util.function.Consumer;
  * in the Item Forge style.
  */
 public class VillagerScreen extends ForgeScreen {
-    private static final int W = 276, H = 166;
-    private static final int ROW = 20, ROWS = 5;
+    private static final int H = 164;
+    private static final int ROW = 24, ROWS = 5;
 
     /** Kept while the game runs, so closing the screen does not lose the villager. */
     private static final VillagerDesign DESIGN = new VillagerDesign();
 
     private VillagerEntity model;
     private int scroll; // in rows
-    private int left, top;
+    private int left, top, w, listW, sideW;
     private String status = "";
     private ItemStack tooltip = ItemStack.EMPTY;
 
@@ -46,51 +47,103 @@ public class VillagerScreen extends ForgeScreen {
         model.setVillagerData(new VillagerData(type, job, 5));
     }
 
+    private static final int[] RESTOCK_TIMES = {0, 30, 60, 300, 600, 1200};
+    private static final String[] RESTOCK_NAMES = {"Off", "30 sec", "1 min", "5 min", "10 min", "20 min"};
+    private static final int[] STOCKS = {0, 1, 5, 12, 64};
+
     @Override
     protected void draw() {
-        left = (width - W) / 2;
-        top = Math.max(6, (height - H - 40) / 2);
+        w = Math.min(width - 8, 400);
+        listW = 140;
+        sideW = w >= 360 ? 114 : 100;
+        left = (width - w) / 2;
+        top = Math.max(4, (height - H - 40) / 2);
         tooltip = ItemStack.EMPTY;
         sparks();
 
-        window(left, top, W, H);
-        ctx.drawItem(icon(DESIGN.job), left + 6, top + 2);
+        window(left, top, w, H);
+        ctx.drawItem(icon(DESIGN.job), left + 6, top + 3);
         text("VILLAGER FORGE", left + 26, top + 7, TEXT);
-        String summary = pretty(DESIGN.job) + "  |  " + DESIGN.trades.size() + (DESIGN.trades.size() == 1 ? " trade" : " trades");
-        text(summary, left + W - 8 - textRenderer.getWidth(summary), top + 7, ACCENT_2);
-        hGradient(left + 4, top + 19, W - 8, 1, ACCENT, ACCENT_2);
+        String hint = "Hover over anything for help";
+        if (textRenderer.getWidth(hint) < w - 130) text(hint, left + w - 8 - textRenderer.getWidth(hint), top + 7, DIM);
+        hGradient(left + 4, top + 20, w - 8, 1, ACCENT, ACCENT_2);
 
         drawTrades();
-        iconButton(left + 5, top + 123, 109, 19, icon(DESIGN.job), pretty(DESIGN.job),
-                () -> choose("Choose a job", VillagerDesign.JOBS, v -> DESIGN.job = v));
-        iconButton(left + 5, top + 144, 109, 19, icon(DESIGN.biome), pretty(DESIGN.biome),
-                () -> choose("Choose a biome", VillagerDesign.BIOMES, v -> DESIGN.biome = v));
-
-        drawPreview(left + 119, top + 23, 152, 139);
-
-        boolean ready = !DESIGN.trades.isEmpty();
-        glowButton(left + 30, top + H + 5, 104, 20, "Run command", ready, this::run);
-        glowButton(left + 142, top + H + 5, 104, 20, "Copy command", ready, this::copy);
-        String line = status.isEmpty() && !ready ? "Press + to add your first trade" : status;
-        centred(line, width / 2, top + H + 30, DIM);
+        drawPreview(left + listW + 8, top + 26, w - listW - sideW - 16, H - 31);
+        drawSettings(left + w - sideW - 4, top + 26, sideW);
+        drawCommands(top + H + 5);
 
         if (!tooltip.isEmpty()) ctx.drawItemTooltip(textRenderer, tooltip, mx, my);
     }
 
-    private void drawPreview(int x, int y, int w, int h) {
-        box(x, y, w, h, 0xFF100E1C, BORDER);
-        ctx.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, 0x008B6CFF, 0x558B6CFF);
-        // a glowing platform for the villager to stand on
-        int cx = x + w / 2, floor = y + h - 14;
+    private void drawPreview(int x, int y, int pw, int h) {
+        box(x, y, pw, h, 0xFF100E1C, BORDER);
+        ctx.fillGradient(x + 1, y + 1, x + pw - 1, y + h - 1, 0x008B6CFF, 0x558B6CFF);
+        int cx = x + pw / 2, floor = y + h - 14, rx = Math.min(46, pw / 2 - 4);
         int glow = (int) (0x30 + 0x20 * pulse());
-        disc(cx, floor, 50, 9, glow << 24 | 0x38D6C4);
-        disc(cx, floor, 38, 6, 0xFF2A2446);
-        disc(cx, floor, 30, 4, 0xFF3A2F70);
-        if (model != null) {
-            InventoryScreen.drawEntity(ctx, x + 1, y + 1, x + w - 1, y + h - 5, 54, 0.0625f, mx, my, model);
+        disc(cx, floor, rx, 9, glow << 24 | 0x38D6C4);
+        disc(cx, floor, rx * 3 / 4, 6, 0xFF2A2446);
+        disc(cx, floor, rx * 3 / 5, 4, 0xFF3A2F70);
+        if (model != null && pw > 30) {
+            InventoryScreen.drawEntity(ctx, x + 1, y + 1, x + pw - 1, y + h - 5, Math.min(56, pw * 3 / 5), 0.0625f,
+                    mx, my, model);
         }
-        String biome = pretty(DESIGN.biome) + " " + pretty(DESIGN.job);
-        centred(biome, cx, y + 6, TEXT);
+        String shown = DESIGN.name.isBlank() ? pretty(DESIGN.job) : DESIGN.name.trim();
+        int sw = Math.min(pw - 4, textRenderer.getWidth(shown));
+        fitted(shown, cx - sw / 2, y + 6, pw - 4, TEXT);
+    }
+
+    // ---- villager settings ----
+
+    private void drawSettings(int x, int y, int sw) {
+        text("VILLAGER", x, y, ACCENT_2);
+        field("name", x, y + 11, sw, "Name (optional)", () -> DESIGN.name, v -> DESIGN.name = v);
+        help(x, y + 11, sw, 15, "Name", "Shown above the villager's head. Leave empty for no name.");
+
+        iconButton(x, y + 29, sw, 18, icon(DESIGN.job), pretty(DESIGN.job),
+                () -> choose("Choose a job", VillagerDesign.JOBS, v -> DESIGN.job = v));
+        help(x, y + 29, sw, 18, "Job", "Changes the villager's outfit. Your trades stay the same.");
+        iconButton(x, y + 49, sw, 18, icon(DESIGN.biome), pretty(DESIGN.biome),
+                () -> choose("Choose a biome", VillagerDesign.BIOMES, v -> DESIGN.biome = v));
+        help(x, y + 49, sw, 18, "Biome style", "The clothing style. It does not move the villager anywhere.");
+
+        int index = 0;
+        for (int i = 0; i < RESTOCK_TIMES.length; i++) {
+            if (RESTOCK_TIMES[i] == DESIGN.restockSeconds) index = i;
+        }
+        int next = RESTOCK_TIMES[(index + 1) % RESTOCK_TIMES.length];
+        text("Restock timer", x, y + 72, DIM);
+        button(x, y + 82, sw, 16, RESTOCK_NAMES[index], index > 0, () -> {
+            DESIGN.restockSeconds = next;
+            status = "";
+        });
+        help(x, y + 71, sw, 27, "Restock timer",
+                "Refills sold out trades this often. It needs a second command in a repeating command block: "
+                        + "press Copy restock below. Click to change the time.");
+
+        toggle(x, y + 104, sw, "Stays still", DESIGN.staysStill, on -> DESIGN.staysStill = on);
+        help(x, y + 104, sw, 15, "Stays still", "The villager never walks or looks around. Good for shops.");
+        toggle(x, y + 121, sw, "Can't be hurt", DESIGN.invincible, on -> DESIGN.invincible = on);
+        help(x, y + 121, sw, 15, "Can't be hurt", "Mobs and survival players cannot damage it.");
+    }
+
+    private void drawCommands(int y) {
+        boolean ready = !DESIGN.trades.isEmpty();
+        boolean timer = ready && DESIGN.restockSeconds > 0 && DESIGN.needsRestock();
+        int bw = Math.min(110, (w - 8) / 3), x = width / 2 - (bw * 3 + 8) / 2;
+        glowButton(x, y, bw, 20, "Summon now", ready, this::run);
+        help(x, y, bw, 20, "Summon now", "Spawns the villager where you are standing. Needs permission to use /summon.");
+        glowButton(x + bw + 4, y, bw, 20, "Copy summon", ready, this::copy);
+        help(x + bw + 4, y, bw, 20, "Copy summon", "Copies the command, to paste into a command block.");
+        glowButton(x + 2 * (bw + 4), y, bw, 20, "Copy restock", timer, () -> {
+            client.keyboard.setClipboard(DESIGN.restockCommand());
+            status = "Copied. Use a Repeating, Always Active command block";
+        });
+        help(x + 2 * (bw + 4), y, bw, 20, "Copy restock", timer
+                ? "Paste into a command block set to Repeating and Always Active. Time must be passing in the world."
+                : "Turn on the restock timer and give at least one trade a stock limit.");
+        String line = status.isEmpty() && !ready ? "Press + New trade to start" : status;
+        centred(line, width / 2, y + 25, DIM);
     }
 
     // ---- trade list ----
@@ -102,7 +155,8 @@ public class VillagerScreen extends ForgeScreen {
     private void drawTrades() {
         int max = maxScroll();
         scroll = Math.max(0, Math.min(scroll, max));
-        int listTop = top + 18, listH = ROWS * ROW;
+        text("TRADES (" + DESIGN.trades.size() + ")", left + 15, top + 26, ACCENT_2);
+        int listTop = top + 37, listH = ROWS * ROW - 2, cardW = listW - 14;
 
         // scroll bar on the far left
         box(left + 4, listTop, 8, listH, 0xFF0C0C14, BORDER);
@@ -118,29 +172,34 @@ public class VillagerScreen extends ForgeScreen {
         }
 
         for (int row = 0; row < ROWS; row++) {
-            int i = scroll + row, y = listTop + row * ROW;
+            int i = scroll + row, x = left + 15, y = listTop + row * ROW;
             if (i < DESIGN.trades.size()) {
                 Trade trade = DESIGN.trades.get(i);
-                boolean over = hover(left + 14, y, 88, ROW - 1);
-                box(left + 14, y, 88, ROW - 1, over ? 0xFF332A5E : PANEL_2, over ? ACCENT : BORDER);
-                click(left + 14, y, 88, ROW - 1, () -> editTrade(trade));
-                icon(trade.first, left + 17, y + 2);
-                icon(trade.second, left + 36, y + 2);
-                arrow(left + 60 + (over ? (int) (pulse() * 3) : 0), y + 6, over ? ACCENT_2 : DIM);
-                icon(trade.result, left + 81, y + 2);
-                boolean cross = hover(left + 104, y + 3, 12, 13);
-                box(left + 104, y + 3, 12, 13, cross ? 0xFF5A2432 : PANEL_2, cross ? BAD : BORDER);
-                text("x", left + 107, y + 5, cross ? BAD : DIM);
-                click(left + 104, y + 3, 12, 13, () -> {
+                boolean over = hover(x, y, cardW - 14, ROW - 2);
+                box(x, y, cardW - 14, ROW - 2, over ? 0xFF332A5E : PANEL_2, over ? ACCENT : BORDER);
+                click(x, y, cardW - 14, ROW - 2, () -> editTrade(trade));
+                help(x, y, cardW - 14, ROW - 2, "Trade " + (i + 1), "Click to change it.");
+                icon(trade.first, x + 3, y + 3);
+                icon(trade.second, x + 22, y + 3);
+                arrow(x + 44 + (over ? (int) (pulse() * 3) : 0), y + 7, over ? ACCENT_2 : DIM);
+                icon(trade.result, x + 61, y + 3);
+                String stock = trade.stock == 0 ? "no limit" : "x" + trade.stock;
+                fitted(stock, x + 80, y + 7, cardW - 14 - 82, trade.stock == 0 ? 0xFF66627F : ACCENT_2);
+                int cx = x + cardW - 12;
+                boolean cross = hover(cx, y + 4, 12, 13);
+                box(cx, y + 4, 12, 13, cross ? 0xFF5A2432 : PANEL_2, cross ? BAD : BORDER);
+                text("x", cx + 3, y + 6, cross ? BAD : DIM);
+                click(cx, y + 4, 12, 13, () -> {
                     DESIGN.trades.remove(trade);
                     status = "";
                 });
+                help(cx, y + 4, 12, 13, "Remove", "Deletes this trade.");
             } else if (i == DESIGN.trades.size()) {
-                boolean over = hover(left + 14, y, 88, ROW - 1);
+                boolean over = hover(x, y, cardW, ROW - 2);
                 int edge = over ? ACCENT : (0x60 + (int) (0x9F * pulse())) << 24 | 0x38D6C4;
-                box(left + 14, y, 88, ROW - 1, over ? 0xFF332A5E : 0xFF141422, edge);
-                centred("+ New trade", left + 58, y + 6, over ? TEXT : ACCENT_2);
-                click(left + 14, y, 88, ROW - 1, () -> editTrade(null));
+                box(x, y, cardW, ROW - 2, over ? 0xFF332A5E : 0xFF141422, edge);
+                centred("+ New trade", x + cardW / 2, y + 7, over ? TEXT : ACCENT_2);
+                click(x, y, cardW, ROW - 2, () -> editTrade(null));
             }
         }
     }
@@ -157,44 +216,85 @@ public class VillagerScreen extends ForgeScreen {
     private void editTrade(Trade existing) {
         Trade draft = existing == null ? new Trade() : existing.copy();
         Slot[] slots = {draft.first, draft.second, draft.result};
-        String[] names = {"Price", "Price 2", "Sells"};
+        String[] names = {"You pay", "And also", "You get"};
+        String[] tips = {"What the player hands over.", "Optional second payment. Leave empty for just one.",
+                "What the villager gives back."};
         String[] message = {""};
         status = "";
 
         modal = () -> {
-            int w = 240, h = 132, x = (width - w) / 2, y = (height - h) / 2;
+            int mw = 306, mh = 214, x = (width - mw) / 2, y = (height - mh) / 2;
             ItemStack[] hovered = {ItemStack.EMPTY};
-            window(x, y, w, h);
-            text(existing == null ? "NEW TRADE" : "CHANGE TRADE", x + 8, y + 7, TEXT);
-            hGradient(x + 4, y + 17, w - 8, 1, ACCENT, ACCENT_2);
+            window(x, y, mw, mh);
+            text(existing == null ? "NEW TRADE" : "CHANGE TRADE", x + 10, y + 8, TEXT);
+            hGradient(x + 4, y + 20, mw - 8, 1, ACCENT, ACCENT_2);
 
             for (int i = 0; i < 3; i++) {
                 Slot slot = slots[i];
-                int cx = x + (i == 2 ? 196 : 36 + i * 64); // centre of the column
-                centred(names[i] + (i == 1 ? " (opt.)" : ""), cx, y + 21, i == 2 ? ACCENT_2 : DIM);
-                boolean over = hover(cx - 10, y + 31, 20, 20);
-                box(cx - 10, y + 31, 20, 20, 0xFF0C0C14, over ? ACCENT : i == 2 ? ACCENT_2 : BORDER);
+                int cardX = x + (i == 0 ? 8 : i == 1 ? 102 : 210), cardW = 88, cardY = y + 26;
+                int cx = cardX + cardW / 2;
+                box(cardX, cardY, cardW, 104, PANEL_2, i == 2 ? ACCENT_2 : BORDER);
+                centred(names[i], cx, cardY + 5, i == 2 ? ACCENT_2 : DIM);
+                help(cardX, cardY, cardW, 16, names[i], tips[i]);
+
+                boolean over = hover(cx - 18, cardY + 17, 36, 36);
+                box(cx - 18, cardY + 17, 36, 36, 0xFF0C0C14, over ? ACCENT : BORDER);
+                click(cx - 18, cardY + 17, 36, 36, () -> pickItem(slot));
                 if (slot.isEmpty()) {
-                    centred("+", cx, y + 37, ACCENT_2);
-                } else {
-                    ctx.drawItem(slot.stack, cx - 8, y + 33);
-                    ctx.drawStackOverlay(textRenderer, slot.stack, cx - 8, y + 33);
-                    if (hover(cx - 8, y + 33, 16, 16)) hovered[0] = slot.stack;
+                    centred("+", cx, cardY + 31, ACCENT_2);
+                    centred(i == 1 ? "optional" : "pick item", cx, cardY + 58, 0xFF66627F);
+                    continue;
                 }
-                click(cx - 10, y + 31, 20, 20, () -> pickItem(slot));
+                var m = ctx.getMatrices();
+                m.pushMatrix();
+                m.translate(cx - 16, cardY + 19);
+                m.scale(2f, 2f);
+                ctx.drawItem(slot.stack, 0, 0);
+                m.popMatrix();
+                if (over) hovered[0] = slot.stack;
+                String itemName = slot.stack.getName().getString();
+                int nw = Math.min(cardW - 6, textRenderer.getWidth(itemName));
+                fitted(itemName, cx - nw / 2, cardY + 57, cardW - 6, TEXT);
 
-                boolean filled = !slot.isEmpty();
-                smallButton(cx - 27, y + 54, 16, 14, "-", filled, () -> addCount(slot, -1));
-                String count = filled ? Integer.toString(slot.count) : "-";
-                centred(count, cx, y + 57, TEXT);
-                smallButton(cx + 11, y + 54, 16, 14, "+", filled, () -> addCount(slot, 1));
-                smallButton(cx - 27, y + 71, 54, 14, "Customise", filled, () -> customise(slot));
-                smallButton(cx - 27, y + 87, 54, 14, "Clear", filled, slot::clear);
+                smallButton(cx - 34, cardY + 69, 16, 14, "-", true, () -> addCount(slot, -1));
+                centred(Integer.toString(slot.count), cx, cardY + 72, TEXT);
+                smallButton(cx + 18, cardY + 69, 16, 14, "+", true, () -> addCount(slot, 1));
+                help(cx - 34, cardY + 69, 68, 14, "Amount", "Hold Shift to change by 10.");
+                smallButton(cardX + 4, cardY + 86, 50, 14, "Edit", true, () -> customise(slot));
+                help(cardX + 4, cardY + 86, 50, 14, "Edit item", "Add a name, enchantments and more in the item editor.");
+                smallButton(cardX + 57, cardY + 86, 27, 14, "x", true, slot::clear);
+                help(cardX + 57, cardY + 86, 27, 14, "Remove", "Empties this slot.");
             }
-            arrow(x + 144, y + 37, ACCENT);
-            centred(message[0], x + w / 2, y + 102, BAD);
+            centred("+", x + 99, y + 58, DIM);
+            arrow(x + 196, y + 58, ACCENT);
 
-            glowButton(x + 16, y + 112, 100, 16, existing == null ? "Add trade" : "Save", draft.complete(), () -> {
+            // stock
+            text("Stock", x + 10, y + 139, TEXT);
+            help(x + 8, y + 135, 40, 16, "Stock", "How many times this can be bought before it sells out.");
+            for (int i = 0; i < STOCKS.length; i++) {
+                int value = STOCKS[i];
+                button(x + 46 + i * 40, y + 135, 38, 16, value == 0 ? "No limit" : Integer.toString(value),
+                        draft.stock == value, () -> draft.stock = value);
+            }
+            field("stock", x + 250, y + 135, 48, "other", () -> draft.stock == 0 ? "" : Integer.toString(draft.stock),
+                    v -> {
+                        try {
+                            draft.stock = Math.max(0, Math.min(999998, Integer.parseInt(v.trim())));
+                        } catch (NumberFormatException e) {
+                            if (v.isBlank()) draft.stock = 0;
+                        }
+                    });
+
+            // the trade in plain words
+            String summary = draft.complete() ? describe(draft) : "Pick what the player pays and what they get.";
+            int line = y + 157;
+            for (var wrapped : textRenderer.wrapLines(Text.literal(message[0].isEmpty() ? summary : message[0]), mw - 20)) {
+                if (line > y + 177) break;
+                ctx.drawText(textRenderer, wrapped, x + 10, line, message[0].isEmpty() ? DIM : BAD, false);
+                line += 10;
+            }
+
+            glowButton(x + 30, y + mh - 24, 118, 18, existing == null ? "Add trade" : "Save", draft.complete(), () -> {
                 int index = existing == null ? DESIGN.trades.size() : DESIGN.trades.indexOf(existing);
                 if (existing == null) DESIGN.trades.add(draft);
                 else DESIGN.trades.set(index, draft);
@@ -207,9 +307,23 @@ public class VillagerScreen extends ForgeScreen {
                 if (existing == null) scroll = maxScroll();
                 modal = null;
             });
-            smallButton(x + 124, y + 112, 100, 16, "Cancel", true, () -> modal = null);
+            button(x + 158, y + mh - 24, 118, 18, "Cancel", false, () -> modal = null);
             if (!hovered[0].isEmpty()) ctx.drawItemTooltip(textRenderer, hovered[0], mx, my);
         };
+    }
+
+    private static String describe(Trade t) {
+        StringBuilder out = new StringBuilder("Pay ");
+        if (!t.first.isEmpty()) out.append(amount(t.first));
+        if (!t.first.isEmpty() && !t.second.isEmpty()) out.append(" and ");
+        if (!t.second.isEmpty()) out.append(amount(t.second));
+        out.append(" to get ").append(amount(t.result)).append(". ");
+        out.append(t.stock == 0 ? "Never sells out." : "Sells out after " + t.stock + (t.stock == 1 ? " purchase." : " purchases."));
+        return out.toString();
+    }
+
+    private static String amount(Slot slot) {
+        return slot.count + " " + slot.stack.getName().getString();
     }
 
     private void pickItem(Slot slot) {
@@ -269,7 +383,8 @@ public class VillagerScreen extends ForgeScreen {
             return;
         }
         client.player.networkHandler.sendChatCommand(command.substring(1));
-        status = "Sent. Needs permission to use /summon";
+        status = DESIGN.restockSeconds > 0 && DESIGN.needsRestock()
+                ? "Sent. Now press Copy restock for the timer" : "Sent. Needs permission to use /summon";
     }
 
     private void copy() {
