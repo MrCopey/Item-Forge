@@ -6,7 +6,7 @@ Press **I** in game (rebind in Controls), pick an item, edit it.
 
 ## Build
 Needs JDK 21. Open this folder in IntelliJ, let Gradle sync, then run the `runClient` task,
-or `./gradlew build` and put `build/libs/itemforge-1.0.0.jar` in your mods folder with Fabric API.
+or `./gradlew build` and put `build/libs/itemforge-<version>.jar` in your mods folder with Fabric API.
 
 ## Getting the item
 * **Give (creative)**: you must be in creative mode.
