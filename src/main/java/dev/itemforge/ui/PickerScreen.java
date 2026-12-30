@@ -1,5 +1,6 @@
 package dev.itemforge.ui;
 
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /** Starts as just a search box; items appear once something is typed. */
 public class PickerScreen extends ForgeScreen {
@@ -24,7 +26,17 @@ public class PickerScreen extends ForgeScreen {
     private String query = "";
     private int scroll;
 
+    private final Screen parent;
+    private final Consumer<Item> onPick;
+
     public PickerScreen() {
+        this(null, null);
+    }
+
+    /** Picks an item for another screen, then leaves it to {@code onPick} to decide what opens next. */
+    public PickerScreen(Screen parent, Consumer<Item> onPick) {
+        this.parent = parent;
+        this.onPick = onPick;
         for (Item item : Registries.ITEM) {
             if (item == Items.AIR) continue;
             ItemStack stack = new ItemStack(item);
@@ -125,7 +137,17 @@ public class PickerScreen extends ForgeScreen {
     }
 
     private void open(Entry e) {
-        client.setScreen(new EditorScreen(e.item));
+        if (onPick == null) {
+            client.setScreen(new EditorScreen(e.item));
+        } else {
+            client.setScreen(parent);
+            onPick.accept(e.item);
+        }
+    }
+
+    @Override
+    public void close() {
+        client.setScreen(parent);
     }
 
     private void title(int y) {
