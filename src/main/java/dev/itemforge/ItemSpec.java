@@ -129,9 +129,12 @@ public class ItemSpec {
         if (!get("glint").isEmpty()) c.add("enchantment_glint_override=" + get("glint"));
         if (!get("rarity").isEmpty()) c.add("rarity=" + quote(get("rarity")));
         number(c, "max_stack", "max_stack_size");
-        number(c, "max_damage", "max_damage");
-        if (!get("max_damage").isEmpty() && get("max_stack").isEmpty()) c.add("max_stack_size=1");
-        number(c, "damage", "damage");
+        // Durability settings are hidden in the editor while unbreakable, so they are not applied either.
+        if (!on("unbreakable")) {
+            number(c, "max_damage", "max_damage");
+            if (!get("max_damage").isEmpty() && get("max_stack").isEmpty()) c.add("max_stack_size=1");
+            number(c, "damage", "damage");
+        }
         number(c, "repair_cost", "repair_cost");
         text(c, "item_model", "item_model");
         if (!get("model_data").isEmpty()) c.add("custom_model_data={floats:[" + num(get("model_data"), "0") + "f]}");

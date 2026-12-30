@@ -57,6 +57,9 @@ public class EditorScreen extends ForgeScreen {
         this.activeLine = spec.name;
     }
 
+    /** The longest command the game can send to a server. */
+    private static final int MAX_COMMAND = 32767;
+
     // ---- layout ----
 
     @Override
@@ -149,10 +152,17 @@ public class EditorScreen extends ForgeScreen {
         button(76, by, 78, 15, "Give (creative)", false, this::giveCreative);
         button(158, by, 66, 15, "Run /give", false, this::runGive);
         button(228, by, 62, 15, "Copy /give", false, () -> {
-            client.keyboard.setClipboard(command());
-            say("Copied " + command().length() + " characters", GOOD);
+            String full = command();
+            client.keyboard.setClipboard(full);
+            say(full.length() > 256 ? "Copied. Too long for chat: use a command block" : "Copied. Paste it into chat",
+                    GOOD);
         });
-        fitted(status, 296, by + 4, width - 300, statusColor);
+        // Up to two lines, so longer messages are not cut off on small screens.
+        List<OrderedText> message = textRenderer.wrapLines(Text.literal(status), Math.max(40, width - 300));
+        int lines = Math.min(2, message.size());
+        for (int i = 0; i < lines; i++) {
+            ctx.drawText(textRenderer, message.get(i), 296, by + 4 - (lines - 1) * 5 + i * 10, statusColor, false);
+        }
     }
 
     // ---- item building ----
@@ -219,7 +229,13 @@ public class EditorScreen extends ForgeScreen {
             say("Fix the error in the preview first", BAD);
             return;
         }
-        client.player.networkHandler.sendChatCommand(command().substring(1));
+        String full = command();
+        if (full.length() - 1 > MAX_COMMAND) {
+            client.keyboard.setClipboard(full);
+            say("Too long to run, so it was copied instead", BAD);
+            return;
+        }
+        client.player.networkHandler.sendChatCommand(full.substring(1));
         say("Sent. Needs permission to use /give", DIM);
     }
 
@@ -531,8 +547,12 @@ public class EditorScreen extends ForgeScreen {
         choice("Glint", "glint", "true", "false", "");
         choice("Rarity", "rarity", "common", "uncommon", "rare", "epic", "");
         input("Max stack", "max_stack", "1 - 99");
-        input("Max durability", "max_damage", "number (stack of 1)");
-        input("Damage taken", "damage", "number");
+        if (spec.on("unbreakable")) {
+            note("Durability settings are hidden: an unbreakable item never wears down.");
+        } else {
+            input("Max durability", "max_damage", "number (stack of 1)");
+            input("Damage taken", "damage", "number");
+        }
         input("Anvil cost", "repair_cost", "number");
         input("Model of item", "item_model", "e.g. diamond_sword");
         input("Model data", "model_data", "number for packs");
