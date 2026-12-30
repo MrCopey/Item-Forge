@@ -112,7 +112,11 @@ public abstract class ForgeScreen extends Screen {
     }
 
     void box(int x, int y, int w, int h, int fill, int border) {
-        ctx.fill(x, y, x + w, y + h, border);
+        // rounded: the border is drawn as four edges so the corners stay open
+        ctx.fill(x + 2, y, x + w - 2, y + 1, border);
+        ctx.fill(x + 2, y + h - 1, x + w - 2, y + h, border);
+        ctx.fill(x, y + 2, x + 1, y + h - 2, border);
+        ctx.fill(x + w - 1, y + 2, x + w, y + h - 2, border);
         ctx.fill(x + 1, y + 1, x + w - 1, y + h - 1, fill);
     }
 
@@ -141,33 +145,49 @@ public abstract class ForgeScreen extends Screen {
 
     /** A single-line text box. {@code key} must be unique on screen. */
     void field(String key, int x, int y, int w, String hint, Supplier<String> get, Consumer<String> set) {
+        field(key, x, y, w, 15, 4, hint, get, set);
+    }
+
+    /** A text box of any height; {@code pad} is the space left of the text. */
+    void field(String key, int x, int y, int w, int h, int pad, String hint,
+               Supplier<String> get, Consumer<String> set) {
         boolean focused = key.equals(focus);
         if (focused) {
             focusSeen = true;
             focusSetter = set;
         }
-        box(x, y, w, 15, 0xFF0C0C14, focused ? ACCENT : hover(x, y, w, 15) ? ACCENT_2 : BORDER);
+        box(x, y, w, h, 0xFF0C0C14, focused ? ACCENT : hover(x, y, w, h) ? ACCENT_2 : BORDER);
+        int ty = y + (h - 8) / 2;
         String value = focused ? buffer : get.get();
-        int inner = w - 8;
+        int inner = w - pad - 4;
         if (value.isEmpty() && !focused) {
-            fitted(hint, x + 4, y + 4, inner, 0xFF66627F);
+            fitted(hint, x + pad, ty, inner, 0xFF66627F);
         } else {
             int from = 0;
             int caret = focused ? Math.min(cursor, value.length()) : 0;
             while (from < caret && textRenderer.getWidth(value.substring(from, caret)) > inner) from++;
             String shown = textRenderer.trimToWidth(value.substring(from), inner);
-            text(shown, x + 4, y + 4, TEXT);
+            text(shown, x + pad, ty, TEXT);
             if (focused && (System.currentTimeMillis() / 500) % 2 == 0) {
-                int cx = x + 4 + textRenderer.getWidth(value.substring(from, caret));
-                ctx.fill(cx, y + 3, cx + 1, y + 12, ACCENT_2);
+                int cx = x + pad + textRenderer.getWidth(value.substring(from, caret));
+                ctx.fill(cx, ty - 1, cx + 1, ty + 9, ACCENT_2);
             }
         }
-        click(x, y, w, 15, () -> {
+        click(x, y, w, h, () -> {
             focus = key;
             buffer = get.get();
             cursor = buffer.length();
             focusSetter = set;
         });
+    }
+
+    /** Puts the cursor in a text box without a click. Does nothing if it is already there. */
+    void focusOn(String key, String value, Consumer<String> set) {
+        if (key.equals(focus)) return;
+        focus = key;
+        buffer = value;
+        cursor = value.length();
+        focusSetter = set;
     }
 
     void unfocus() {
