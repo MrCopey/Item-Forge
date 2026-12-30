@@ -24,13 +24,3 @@ jobs:
           name: itemforge
           path: build/libs/*.jar
           if-no-files-found: error
-      - name: Print signatures (temporary)
-        if: always()
-        run: |
-          jar=$(find ~/.gradle/caches/fabric-loom .gradle/loom-cache -name '*.jar' 2>/dev/null | grep -E 'minecraft-(merged|clientOnly)' | grep -v sources | tr '\n' ':')
-          echo "$jar"
-          for c in net.minecraft.village.VillagerData net.minecraft.village.VillagerProfession net.minecraft.village.VillagerType net.minecraft.entity.passive.VillagerEntity net.minecraft.client.gui.screen.ingame.InventoryScreen net.minecraft.client.gui.screen.Screen; do
-            javap -cp "$jar" $c | grep -E 'class|VillagerData|drawEntity|public static final|VillagerEntity\(|render.*Background' || true
-          done
-          javap -cp "$jar" net.minecraft.client.gui.DrawContext | grep -E 'drawGuiTexture|drawStackOverlay|drawItem' || true
-          for j in $(echo "$jar" | tr ':' ' '); do unzip -l "$j" | grep -E 'entity/.*Villager(Entity)?\.class|village/Villager' || true; done

@@ -1,0 +1,129 @@
+package dev.itemforge;
+
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.command.argument.ItemStringReader;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.registry.RegistryWrapper;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** A custom villager: its job, its biome and its trades. */
+public class VillagerDesign {
+    /** Command blocks take at most this many characters. */
+    public static final int MAX_COMMAND = 32500;
+
+    public static final String[] JOBS = {"armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman",
+            "fletcher", "leatherworker", "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "nitwit"};
+    public static final String[] BIOMES = {"plains", "desert", "jungle", "savanna", "snow", "swamp", "taiga"};
+
+    /** One item slot of a trade. */
+    public static class Slot {
+        public String itemId = "";
+        public int count = 1;
+        public ItemSpec spec = new ItemSpec();
+        /** Built from the fields above by {@link #rebuild}. */
+        public ItemStack stack = ItemStack.EMPTY;
+
+        public boolean isEmpty() {
+            return stack.isEmpty();
+        }
+
+        public void clear() {
+            itemId = "";
+            count = 1;
+            spec = new ItemSpec();
+            stack = ItemStack.EMPTY;
+        }
+
+        public Slot copy() {
+            Slot s = new Slot();
+            s.itemId = itemId;
+            s.count = count;
+            s.spec = Presets.copy(spec);
+            s.stack = stack.copy();
+            return s;
+        }
+
+        /** Returns false if the game rejects the item. */
+        public boolean rebuild(RegistryWrapper.WrapperLookup registries) {
+            stack = ItemStack.EMPTY;
+            if (itemId.isEmpty()) return true;
+            try {
+                var read = new ItemStringReader(registries).consume(new StringReader(spec.toItemString(itemId)));
+                ItemStack built = new ItemStack(read.item(), 1, read.components());
+                count = Math.max(1, Math.min(count, built.getMaxCount()));
+                built.setCount(count);
+                stack = built;
+                return true;
+            } catch (CommandSyntaxException | RuntimeException e) {
+                return false;
+            }
+        }
+    }
+
+    public static class Trade {
+        public Slot first = new Slot();
+        public Slot second = new Slot();
+        public Slot result = new Slot();
+
+        public boolean complete() {
+            return (!first.isEmpty() || !second.isEmpty()) && !result.isEmpty();
+        }
+
+        public Trade copy() {
+            Trade t = new Trade();
+            t.first = first.copy();
+            t.second = second.copy();
+            t.result = result.copy();
+            return t;
+        }
+    }
+
+    public String job = "librarian";
+    public String biome = "plains";
+    public final List<Trade> trades = new ArrayList<>();
+
+    private static String item(Slot slot, RegistryWrapper.WrapperLookup registries) {
+        NbtElement nbt = ItemStack.CODEC.encodeStart(registries.getOps(NbtOps.INSTANCE), slot.stack).getOrThrow();
+        if (nbt instanceof NbtCompound compound) {
+            // Costs can only require components, not their removal.
+            compound.getCompound("components").ifPresent(components -> {
+                for (String key : List.copyOf(components.getKeys())) {
+                    if (key.startsWith("!")) components.remove(key);
+                }
+            });
+        }
+        return nbt.toString();
+    }
+
+    /** The /summon command, spawning at the given position. */
+    public String command(String position, RegistryWrapper.WrapperLookup registries) {
+        List<String> recipes = new ArrayList<>();
+        for (Trade t : trades) {
+            Slot buy = t.first.isEmpty() ? t.second : t.first;
+            String recipe = "buy:" + item(buy, registries);
+            if (!t.first.isEmpty() && !t.second.isEmpty()) recipe += ",buyB:" + item(t.second, registries);
+            recipe += ",sell:" + item(t.result, registries);
+            recipes.add("{" + recipe + ",maxUses:999999,rewardExp:0b}");
+        }
+        // Level 5 stops the game replacing the job or adding trades of its own.
+        return "/summon minecraft:villager " + position
+                + " {VillagerData:{profession:\"minecraft:" + job + "\",type:\"minecraft:" + biome + "\",level:5}"
+                + ",PersistenceRequired:1b,Offers:{Recipes:[" + String.join(",", recipes) + "]}}";
+    }
+
+    /** Stacks depend on the current world's registries, so rebuild them when the screen opens. */
+    public void rebuild(RegistryWrapper.WrapperLookup registries) {
+        for (Trade t : trades) {
+            t.first.rebuild(registries);
+            t.second.rebuild(registries);
+            t.result.rebuild(registries);
+        }
+        trades.removeIf(t -> !t.complete());
+    }
+}

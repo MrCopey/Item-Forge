@@ -1,5 +1,6 @@
 package dev.itemforge.ui;
 
+import net.minecraft.client.gui.screen.Screen;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.itemforge.ItemSpec;
@@ -60,6 +61,22 @@ public class EditorScreen extends ForgeScreen {
     /** The longest command the game can send to a server. */
     private static final int MAX_COMMAND = 32767;
 
+    /** Set when another screen asked for an item: the give buttons become Done and Cancel. */
+    private Screen parent;
+    private Consumer<ItemSpec> onDone;
+
+    public EditorScreen(Item item, ItemSpec start, Screen parent, Consumer<ItemSpec> onDone) {
+        this(item);
+        this.parent = parent;
+        this.onDone = onDone;
+        load(Presets.copy(start));
+    }
+
+    @Override
+    public void close() {
+        client.setScreen(parent);
+    }
+
     // ---- layout ----
 
     @Override
@@ -72,7 +89,9 @@ public class EditorScreen extends ForgeScreen {
         ctx.fillGradient(0, 21, width, 23, ACCENT, ACCENT_2);
         ctx.drawItem(new ItemStack(item), 5, 2);
         fitted(new ItemStack(item).getName().getString(), 26, 7, width - 200, TEXT);
-        button(width - 160, 3, 76, 15, "Change item", false, () -> client.setScreen(new PickerScreen()));
+        if (onDone == null) {
+            button(width - 160, 3, 76, 15, "Change item", false, () -> client.setScreen(new PickerScreen()));
+        }
         button(width - 80, 3, 76, 15, "Reset all", false, () -> load(new ItemSpec()));
 
         int tabH = Math.min(18, (bottom - top) / TABS.length);
@@ -147,6 +166,15 @@ public class EditorScreen extends ForgeScreen {
     private void drawActions(int top) {
         ctx.fill(0, top + 1, width, height, PANEL);
         int by = top + 5;
+        if (onDone != null) {
+            button(6, by, 70, 15, "Done", true, () -> {
+                if (preview.isEmpty()) return;
+                onDone.accept(spec);
+                close();
+            });
+            button(80, by, 70, 15, "Cancel", false, this::close);
+            return;
+        }
         text("Count", 6, by + 4, DIM);
         field("count", 38, by, 32, "1", () -> count, s -> count = s);
         button(76, by, 78, 15, "Give (creative)", false, this::giveCreative);
