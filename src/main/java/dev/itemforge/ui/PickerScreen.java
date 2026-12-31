@@ -1,5 +1,6 @@
 package dev.itemforge.ui;
 
+import dev.itemforge.update.Updater;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.item.Item;
@@ -72,6 +73,11 @@ public class PickerScreen extends ForgeScreen {
         int y = searching ? 16 : height / 2 - 11;
         if (!searching) centered("Search for an item", width / 2, y - 18, TEXT);
         searchBox(x, y, w);
+        // Also reachable from here, for anyone who chose "Later".
+        if (!searching && onPick == null && Updater.state() != Updater.State.NONE) {
+            button(width / 2 - 60, y + 32, 120, 17, "Update available", false,
+                    () -> client.setScreen(new UpdateScreen(this)));
+        }
         if (searching) drawResults(x, w, 46);
     }
 
