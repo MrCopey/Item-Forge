@@ -19,7 +19,7 @@ import java.util.function.Consumer;
 public class PickerScreen extends ForgeScreen {
     private record Entry(Item item, ItemStack icon, String name, String path, String search) {}
 
-    private static final int CARD_H = 26, GAP = 4;
+    private static final int CARD_H = 46, GAP = 4;
 
     private final List<Entry> all = new ArrayList<>();
     private List<Entry> results = List.of();
@@ -68,39 +68,36 @@ public class PickerScreen extends ForgeScreen {
         focusOn("search", query, this::search); // typing always goes to the search box
 
         boolean searching = !query.trim().isEmpty();
-        int w = Math.min(width - 24, 420), x = (width - w) / 2;
-        int searchY = searching ? 30 : height / 2 - 14;
-
-        if (searching) {
-            centered("ITEM FORGE", width / 2, 12, ACCENT);
-        } else {
-            title(height / 2 - 62);
-            centered("What do you want to make?", width / 2, height / 2 - 34, DIM);
-        }
-
-        // soft glow behind the search box
-        box(x - 2, searchY - 2, w + 4, 32, 0x338B6CFF, 0x228B6CFF);
-        field("search", x, searchY, w, 28, 28, "Search items by name or id...", () -> query, this::search);
-        magnifier(x + 10, searchY + 9);
-        ctx.fillGradient(x + 12, searchY + 27, x + w / 2, searchY + 28, ACCENT, ACCENT_2);
-        ctx.fill(x + w / 2, searchY + 27, x + w - 12, searchY + 28, ACCENT_2);
-
+        int w = Math.min(width - 32, 400), x = (width - w) / 2;
         if (!searching) {
-            centered("Start typing to see items", width / 2, searchY + 40, DIM);
-            centered("Enter picks the first result  -  Esc closes", width / 2, searchY + 54, 0xFF66627F);
+            int y = height / 2 - 52;
+            window(x - 10, y, w + 20, 104);
+            banner("ITEM FORGE", width / 2, y - 7);
+            centered("What do you want to make?", width / 2, y + 18, TEXT);
+            searchBox(x + 6, y + 36, w - 12);
+            centered("Start typing to see items", width / 2, y + 68, DIM);
+            centered("Enter picks the first result  -  Esc closes", width / 2, y + 82, HINT);
             return;
         }
-        drawResults(x, w, searchY + 36);
+        window(x - 10, 12, w + 20, height - 18);
+        banner("ITEM FORGE", width / 2, 5);
+        searchBox(x, 28, w);
+        drawResults(x, w - 8, 56);
+    }
+
+    private void searchBox(int x, int y, int w) {
+        field("search", x, y, w, 22, 24, "Search items by name or id...", () -> query, this::search);
+        magnifier(x + 8, y + 6);
     }
 
     private void drawResults(int x, int w, int top) {
-        int bottom = height - 18;
+        int bottom = height - 26;
         if (results.isEmpty()) {
             centered("No items match \"" + query.trim() + "\"", width / 2, top + 20, DIM);
             return;
         }
 
-        int cols = Math.max(1, (w + GAP) / (130 + GAP));
+        int cols = Math.max(1, (w + GAP) / (68 + GAP));
         int cardW = (w - (cols - 1) * GAP) / cols;
         int rows = (results.size() + cols - 1) / cols;
         int contentH = rows * (CARD_H + GAP) - GAP, viewH = bottom - top;
@@ -113,13 +110,16 @@ public class PickerScreen extends ForgeScreen {
             if (cy + CARD_H < top || cy > bottom) continue;
             Entry e = results.get(i);
             boolean over = hover(cx, cy, cardW, CARD_H);
-            boolean first = i == 0;
             if (over) hovered = e;
-            box(cx, cy, cardW, CARD_H, over ? 0xFF332A5E : PANEL, over ? ACCENT : first ? ACCENT_2 : BORDER);
-            box(cx + 3, cy + 3, 20, 20, PANEL_2, BORDER);
-            ctx.drawItem(e.icon, cx + 5, cy + 5);
-            fitted(e.name, cx + 28, cy + 4, cardW - 32, TEXT);
-            fitted(e.path, cx + 28, cy + 15, cardW - 32, DIM);
+            box(cx, cy, cardW, CARD_H, over ? HOVER : PANEL_2, over ? ACCENT : i == 0 ? ACCENT_2 : BORDER);
+            var m = ctx.getMatrices();
+            m.pushMatrix();
+            m.translate(cx + cardW / 2f - 12, cy + 4);
+            m.scale(1.5f, 1.5f);
+            ctx.drawItem(e.icon, 0, 0);
+            m.popMatrix();
+            int nw = Math.min(cardW - 6, textRenderer.getWidth(e.name));
+            fitted(e.name, cx + (cardW - nw) / 2, cy + 33, cardW - 6, TEXT);
             click(cx, cy, cardW, CARD_H, () -> open(e));
         }
         clipEnd();
@@ -127,12 +127,12 @@ public class PickerScreen extends ForgeScreen {
         if (contentH > viewH) {
             int bar = Math.max(16, viewH * viewH / contentH);
             int by = top + (viewH - bar) * scroll / (contentH - viewH);
-            ctx.fill(x + w + 4, top, x + w + 6, bottom, PANEL_2);
-            ctx.fill(x + w + 4, by, x + w + 6, by + bar, ACCENT);
+            box(x + w + 3, top, 6, viewH, WOOD, WOOD_DARK);
+            box(x + w + 3, by, 6, bar, BRASS, WOOD_DARK);
         }
-        centered(results.size() == 1 ? "1 item" : results.size() + " items", width / 2, height - 12, 0xFF66627F);
+        centered(results.size() == 1 ? "1 item" : results.size() + " items", width / 2, height - 21, DIM);
         if (hovered != null) {
-            ctx.drawTooltip(textRenderer, Text.literal(hovered.name), mx, my);
+            ctx.drawTooltip(textRenderer, Text.literal(hovered.name + " (" + hovered.path + ")"), mx, my);
         }
     }
 
@@ -150,22 +150,12 @@ public class PickerScreen extends ForgeScreen {
         client.setScreen(parent);
     }
 
-    private void title(int y) {
-        var m = ctx.getMatrices();
-        m.pushMatrix();
-        m.translate(width / 2f, y);
-        m.scale(2f, 2f);
-        centered("ITEM FORGE", 0, 0, TEXT);
-        m.popMatrix();
-        ctx.fillGradient(width / 2 - 40, y + 20, width / 2 + 40, y + 22, ACCENT, ACCENT_2);
-    }
-
     private void centered(String s, int cx, int y, int color) {
         text(s, cx - textRenderer.getWidth(s) / 2, y, color);
     }
 
     private void magnifier(int x, int y) {
-        box(x, y, 8, 8, 0xFF0C0C14, DIM);
+        box(x, y, 8, 8, FIELD, DIM);
         ctx.fill(x + 6, y + 6, x + 8, y + 8, DIM);
         ctx.fill(x + 8, y + 8, x + 10, y + 10, DIM);
     }

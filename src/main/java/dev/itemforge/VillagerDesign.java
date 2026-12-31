@@ -73,8 +73,6 @@ public class VillagerDesign {
         public Slot first = new Slot();
         public Slot second = new Slot();
         public Slot result = new Slot();
-        /** How many times it can be bought before selling out; 0 means never sells out. */
-        public int stock = 0;
 
         public boolean complete() {
             return (!first.isEmpty() || !second.isEmpty()) && !result.isEmpty();
@@ -85,7 +83,6 @@ public class VillagerDesign {
             t.first = first.copy();
             t.second = second.copy();
             t.result = result.copy();
-            t.stock = stock;
             return t;
         }
     }
@@ -117,7 +114,7 @@ public class VillagerDesign {
             String recipe = "buy:" + item(buy, registries);
             if (!t.first.isEmpty() && !t.second.isEmpty()) recipe += ",buyB:" + item(t.second, registries);
             recipe += ",sell:" + item(t.result, registries);
-            recipes.add("{" + recipe + ",maxUses:" + (t.stock > 0 ? t.stock : 999999) + ",rewardExp:0b}");
+            recipes.add("{" + recipe + ",maxUses:999999,rewardExp:0b}");
         }
         // Level 5 stops the game replacing the job or adding trades of its own.
         return "/summon minecraft:villager " + position

@@ -144,46 +144,44 @@ public class EditorScreen extends ForgeScreen {
     @Override
     protected void draw() {
         refreshPreview();
-        int previewW = Math.max(112, Math.min(180, width * 28 / 100));
-        int top = 24, bottom = height - 24;
+        int previewW = Math.max(108, Math.min(180, width * 28 / 100));
+        int top = 52, bottom = height - 32;
 
-        ctx.fill(0, 0, width, 21, PANEL);
-        ctx.fillGradient(0, 21, width, 23, ACCENT, ACCENT_2);
-        ctx.drawItem(new ItemStack(item), 5, 2);
-        fitted(new ItemStack(item).getName().getString(), 26, 7, width - 200, TEXT);
+        window(1, 1, width - 2, height - 2);
+        ctx.drawItem(new ItemStack(item), 10, 8);
+        fitted(new ItemStack(item).getName().getString(), 31, 13, width - 200, TEXT);
         if (onDone == null) {
-            button(width - 160, 3, 76, 15, "Change item", false, () -> client.setScreen(new PickerScreen()));
+            button(width - 162, 8, 76, 15, "Change item", false, () -> client.setScreen(new PickerScreen()));
         }
-        button(width - 80, 3, 76, 15, "Reset all", false, () -> load(new ItemSpec()));
+        button(width - 82, 8, 72, 15, "Reset all", false, () -> load(new ItemSpec()));
 
-        int tabH = Math.min(19, (bottom - top) / TABS.length);
+        // one bookmark for each group of settings
+        int tabW = Math.min(30, (width - 16) / TABS.length);
+        int tabX = (width - tabW * TABS.length) / 2;
         for (int i = 0; i < TABS.length; i++) {
-            int index = i, ty = top + i * tabH;
-            boolean over = hover(3, ty, 92, tabH - 1);
-            box(3, ty, 92, tabH - 1, tab == i ? 0xFF4B3A99 : over ? 0xFF303049 : PANEL_2,
-                    tab == i ? ACCENT : over ? ACCENT_2 : BORDER);
-            var m = ctx.getMatrices();
-            m.pushMatrix();
-            m.translate(6, ty + (tabH - 13) / 2f);
-            m.scale(0.75f, 0.75f);
-            ctx.drawItem(new ItemStack(TAB_ICONS[i]), 0, 0);
-            m.popMatrix();
-            fitted(TABS[i], 22, ty + (tabH - 9) / 2, 70, TEXT);
-            click(3, ty, 92, tabH - 1, () -> {
+            int index = i, tx = tabX + i * tabW;
+            boolean over = hover(tx, 26, tabW - 1, 22);
+            boolean on = tab == i;
+            box(tx, on ? 26 : 29, tabW - 1, on ? 23 : 19, on ? ACCENT : over ? HOVER : PANEL_2, WOOD_DARK);
+            ctx.drawItem(new ItemStack(TAB_ICONS[i]), tx + (tabW - 17) / 2, on ? 29 : 31);
+            click(tx, 26, tabW - 1, 22, () -> {
                 tab = index;
                 scroll = 0;
                 unfocus();
             });
-            help(3, ty, 92, tabH - 1, TABS[i], TAB_HELP[i]);
+            help(tx, 26, tabW - 1, 22, TABS[i], TAB_HELP[i]);
         }
+        rule(8, 48, width - 16);
 
-        int cx = 98, cw = width - cx - previewW - 6;
+        int cx = 9, cw = width - cx - previewW - 14;
         box(cx, top, cw, bottom - top, PANEL, BORDER);
+        box(cx, top, cw, 15, WOOD, WOOD_DARK);
+        ctx.drawTextWithShadow(textRenderer, TABS[tab], cx + 6, top + 4, CREAM);
         left = cx + 6;
         right = cx + cw - 6;
-        scroll = Math.max(0, Math.min(scroll, contentHeight - (bottom - top) + 10));
-        y = top + 6 - scroll;
-        clipStart(cx + 1, top + 1, cx + cw - 1, bottom - 1);
+        scroll = Math.max(0, Math.min(scroll, contentHeight - (bottom - top - 15) + 10));
+        y = top + 21 - scroll;
+        clipStart(cx + 1, top + 16, cx + cw - 1, bottom - 1);
         switch (tab) {
             case 0 -> nameTab();
             case 1 -> enchantTab();
@@ -199,20 +197,21 @@ public class EditorScreen extends ForgeScreen {
             default -> presetTab();
         }
         clipEnd();
-        contentHeight = y + scroll - (top + 6);
+        contentHeight = y + scroll - (top + 21);
 
-        drawPreview(width - previewW - 3, top, previewW, bottom - top);
+        drawPreview(width - previewW - 9, top, previewW, bottom - top);
         drawActions(bottom);
     }
 
     private void drawPreview(int x, int top, int w, int h) {
-        box(x, top, w, h, 0xFF12101F, ACCENT);
-        text("PREVIEW", x + 6, top + 5, ACCENT_2);
+        box(x, top, w, h, SLATE, WOOD_DARK);
+        box(x, top, w, 15, WOOD, WOOD_DARK);
+        ctx.drawTextWithShadow(textRenderer, "Preview", x + 6, top + 4, CREAM);
         clipStart(x + 2, top + 15, x + w - 2, top + h - 2);
         if (!error.isEmpty()) {
             int ly = top + 20;
             for (OrderedText line : textRenderer.wrapLines(Text.literal(error), w - 12)) {
-                ctx.drawText(textRenderer, line, x + 6, ly, BAD, false);
+                ctx.drawText(textRenderer, line, x + 6, ly, 0xFFFF8A80, false);
                 ly += 10;
             }
         } else if (!preview.isEmpty()) {
@@ -238,34 +237,39 @@ public class EditorScreen extends ForgeScreen {
     }
 
     private void drawActions(int top) {
-        ctx.fill(0, top + 1, width, height, PANEL);
-        int by = top + 5;
+        int by = top + 7;
         if (onDone != null) {
-            button(6, by, 70, 15, "Done", true, () -> {
+            button(10, by, 70, 15, "Done", true, () -> {
                 if (preview.isEmpty()) return;
                 onDone.accept(spec);
                 close();
             });
-            button(80, by, 70, 15, "Cancel", false, this::close);
+            button(84, by, 70, 15, "Cancel", false, this::close);
             return;
         }
-        text("Count", 6, by + 4, DIM);
-        field("count", 38, by, 32, "1", () -> count, s -> count = s);
-        button(76, by, 78, 15, "Give (creative)", false, this::giveCreative);
-        button(158, by, 66, 15, "Run /give", false, this::runGive);
-        button(228, by, 62, 15, "Copy /give", false, () -> {
+        text("Count", 10, by + 4, DIM);
+        field("count", 42, by, 32, "1", () -> count, s -> count = s);
+        button(78, by, 78, 15, "Give (creative)", false, this::giveCreative);
+        button(160, by, 66, 15, "Run /give", false, this::runGive);
+        button(230, by, 62, 15, "Copy /give", false, () -> {
             String full = command();
             client.keyboard.setClipboard(full);
             say(full.length() > 256 ? "Copied. Too long for chat: use a command block" : "Copied. Paste it into chat",
                     GOOD);
         });
-        // Up to two lines, so longer messages are not cut off on small screens.
-        List<OrderedText> message = textRenderer.wrapLines(Text.literal(status), Math.max(40, width - 300));
-        int lines = Math.min(2, message.size());
-        for (int i = 0; i < lines; i++) {
-            ctx.drawText(textRenderer, message.get(i), 296, by + 4 - (lines - 1) * 5 + i * 10, statusColor, false);
+        if (!status.equals(shownStatus)) {
+            shownStatus = status;
+            shownAt = System.currentTimeMillis();
+        }
+        if (!status.isEmpty() && System.currentTimeMillis() - shownAt < 5000) {
+            int sw = Math.min(width - 24, textRenderer.getWidth(status) + 14);
+            box((width - sw) / 2, top - 16, sw, 15, CREAM, statusColor);
+            fitted(status, (width - sw) / 2 + 7, top - 12, sw - 10, statusColor);
         }
     }
+
+    private String shownStatus = "";
+    private long shownAt;
 
     // ---- item building ----
 
@@ -357,8 +361,8 @@ public class EditorScreen extends ForgeScreen {
 
     private void heading(String title) {
         y += 2;
-        text(title.toUpperCase(Locale.ROOT), left, y, ACCENT_2);
-        ctx.fill(left, y + 10, right, y + 11, BORDER);
+        text(title, left, y, ACCENT);
+        rule(left, y + 10, right - left);
         y += 15;
     }
 
@@ -497,7 +501,7 @@ public class EditorScreen extends ForgeScreen {
                 rowY += 14;
             }
             boolean selected = selFrom >= 0 && i >= Math.min(selFrom, selTo) && i <= Math.max(selFrom, selTo);
-            box(x, rowY, w, 13, selected ? 0xFF4B3A99 : 0xFF2C2C3E, selected ? ACCENT : BORDER);
+            box(x, rowY, w, 13, selected ? 0xFF8A5A2B : SLATE, selected ? BRASS : WOOD_DARK);
             text(s, x + 2, rowY + 3, 0xFF000000 | (c.color < 0 ? 0xFFFFFF : c.color));
             int index = i;
             // Left click starts a selection, right click extends it.
