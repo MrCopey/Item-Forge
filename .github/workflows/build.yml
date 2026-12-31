@@ -24,3 +24,11 @@ jobs:
           name: itemforge
           path: build/libs/*.jar
           if-no-files-found: error
+      - name: Inspect packets (temporary)
+        if: always()
+        run: |
+          jar=$(find ~/.gradle/caches/fabric-loom .gradle/loom-cache -name '*.jar' | grep -E 'minecraft-merged.*yarn' | grep -v -E 'sources|intermediary-' | head -1)
+          for c in CommandExecutionC2SPacket ChatCommandSignedC2SPacket ChatMessageC2SPacket UpdateCommandBlockC2SPacket; do
+            javap -c -p -cp "$jar" net.minecraft.network.packet.c2s.play.$c | grep -E '^public|class|sipush|ldc|readString|writeString' || true
+          done
+          javap -p -cp "$jar" net.minecraft.item.SpawnEggItem net.minecraft.component.type.TypedEntityData net.minecraft.component.DataComponentTypes | grep -E 'class|ENTITY_DATA|static .* create|onlyOps|canPlayer|getEntityType' || true
