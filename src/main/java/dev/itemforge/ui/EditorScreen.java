@@ -144,39 +144,39 @@ public class EditorScreen extends ForgeScreen {
     @Override
     protected void draw() {
         refreshPreview();
-        int previewW = Math.max(108, Math.min(180, width * 28 / 100));
-        int top = 52, bottom = height - 32;
+        int previewW = Math.max(108, Math.min(160, width * 27 / 100));
+        int top = 28, bottom = height - 28;
 
-        window(1, 1, width - 2, height - 2);
-        ctx.drawItem(new ItemStack(item), 10, 8);
-        fitted(new ItemStack(item).getName().getString(), 31, 13, width - 200, TEXT);
+        ctx.drawItem(new ItemStack(item), 8, 5);
+        fitted(new ItemStack(item).getName().getString(), 30, 10, width - 190, TEXT);
         if (onDone == null) {
-            button(width - 162, 8, 76, 15, "Change item", false, () -> client.setScreen(new PickerScreen()));
+            button(width - 152, 6, 76, 15, "Change item", false, () -> client.setScreen(new PickerScreen()));
         }
-        button(width - 82, 8, 72, 15, "Reset all", false, () -> load(new ItemSpec()));
+        button(width - 72, 6, 64, 15, "Reset", false, () -> load(new ItemSpec()));
 
-        // one bookmark for each group of settings
-        int tabW = Math.min(30, (width - 16) / TABS.length);
-        int tabX = (width - tabW * TABS.length) / 2;
+        // a slim rail of icons; names appear on hover
+        int tabH = Math.min(19, (bottom - top) / TABS.length);
         for (int i = 0; i < TABS.length; i++) {
-            int index = i, tx = tabX + i * tabW;
-            boolean over = hover(tx, 26, tabW - 1, 22);
-            boolean on = tab == i;
-            box(tx, on ? 26 : 29, tabW - 1, on ? 23 : 19, on ? ACCENT : over ? HOVER : PANEL_2, WOOD_DARK);
-            ctx.drawItem(new ItemStack(TAB_ICONS[i]), tx + (tabW - 17) / 2, on ? 29 : 31);
-            click(tx, 26, tabW - 1, 22, () -> {
+            int index = i, ty = top + i * tabH;
+            boolean over = hover(6, ty, 22, tabH);
+            if (tab == i || over) ctx.fill(6, ty, 28, ty + tabH - 1, tab == i ? PANEL_2 : PANEL);
+            if (tab == i) ctx.fill(6, ty, 8, ty + tabH - 1, ACCENT);
+            var m = ctx.getMatrices();
+            m.pushMatrix();
+            m.translate(11, ty + (tabH - 13) / 2f);
+            m.scale(0.8f, 0.8f);
+            ctx.drawItem(new ItemStack(TAB_ICONS[i]), 0, 0);
+            m.popMatrix();
+            click(6, ty, 22, tabH, () -> {
                 tab = index;
                 scroll = 0;
                 unfocus();
             });
-            help(tx, 26, tabW - 1, 22, TABS[i], TAB_HELP[i]);
+            help(6, ty, 22, tabH, TABS[i], TAB_HELP[i]);
         }
-        rule(8, 48, width - 16);
 
-        int cx = 9, cw = width - cx - previewW - 14;
-        box(cx, top, cw, bottom - top, PANEL, BORDER);
-        box(cx, top, cw, 15, WOOD, WOOD_DARK);
-        ctx.drawTextWithShadow(textRenderer, TABS[tab], cx + 6, top + 4, CREAM);
+        int cx = 34, cw = width - cx - previewW - 14;
+        window(cx, top, cw, bottom - top);
         left = cx + 6;
         right = cx + cw - 6;
         scroll = Math.max(0, Math.min(scroll, contentHeight - (bottom - top - 15) + 10));
@@ -199,25 +199,22 @@ public class EditorScreen extends ForgeScreen {
         clipEnd();
         contentHeight = y + scroll - (top + 21);
 
-        drawPreview(width - previewW - 9, top, previewW, bottom - top);
+        drawPreview(width - previewW - 8, top, previewW, bottom - top);
         drawActions(bottom);
     }
 
     private void drawPreview(int x, int top, int w, int h) {
-        box(x, top, w, h, SLATE, WOOD_DARK);
-        box(x, top, w, 15, WOOD, WOOD_DARK);
-        ctx.drawTextWithShadow(textRenderer, "Preview", x + 6, top + 4, CREAM);
+        window(x, top, w, h);
         clipStart(x + 2, top + 15, x + w - 2, top + h - 2);
         if (!error.isEmpty()) {
             int ly = top + 20;
             for (OrderedText line : textRenderer.wrapLines(Text.literal(error), w - 12)) {
-                ctx.drawText(textRenderer, line, x + 6, ly, 0xFFFF8A80, false);
+                ctx.drawText(textRenderer, line, x + 6, ly, BAD, false);
                 ly += 10;
             }
         } else if (!preview.isEmpty()) {
             int ix = x + w / 2 - 24;
-            box(ix - 4, top + 17, 56, 56, PANEL_2, BORDER);
-            var m = ctx.getMatrices();
+                        var m = ctx.getMatrices();
             m.pushMatrix();
             m.translate(ix, top + 21);
             m.scale(3f, 3f);
@@ -263,7 +260,7 @@ public class EditorScreen extends ForgeScreen {
         }
         if (!status.isEmpty() && System.currentTimeMillis() - shownAt < 5000) {
             int sw = Math.min(width - 24, textRenderer.getWidth(status) + 14);
-            box((width - sw) / 2, top - 16, sw, 15, CREAM, statusColor);
+            box((width - sw) / 2, top - 16, sw, 15, PANEL_2, statusColor);
             fitted(status, (width - sw) / 2 + 7, top - 12, sw - 10, statusColor);
         }
     }
@@ -362,7 +359,6 @@ public class EditorScreen extends ForgeScreen {
     private void heading(String title) {
         y += 2;
         text(title, left, y, ACCENT);
-        rule(left, y + 10, right - left);
         y += 15;
     }
 
@@ -501,7 +497,7 @@ public class EditorScreen extends ForgeScreen {
                 rowY += 14;
             }
             boolean selected = selFrom >= 0 && i >= Math.min(selFrom, selTo) && i <= Math.max(selFrom, selTo);
-            box(x, rowY, w, 13, selected ? 0xFF8A5A2B : SLATE, selected ? BRASS : WOOD_DARK);
+            box(x, rowY, w, 13, selected ? 0xFF1F5C3A : FIELD, selected ? ACCENT : BORDER);
             text(s, x + 2, rowY + 3, 0xFF000000 | (c.color < 0 ? 0xFFFFFF : c.color));
             int index = i;
             // Left click starts a selection, right click extends it.

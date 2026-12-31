@@ -32,7 +32,7 @@ public class VillagerScreen extends ForgeScreen {
 
     private VillagerEntity model;
     private int scroll; // in rows
-    private int left, top, w, listW, sideW;
+    private int left, top, w, listW;
     private String status = "";
     private ItemStack tooltip = ItemStack.EMPTY;
 
@@ -53,64 +53,51 @@ public class VillagerScreen extends ForgeScreen {
 
     @Override
     protected void draw() {
-        w = Math.min(width - 8, 400);
-        sideW = w >= 360 ? 112 : 92;
-        listW = Math.max(132, w / 2 - 8);
+        w = Math.min(width - 24, 300);
         left = (width - w) / 2;
-        top = Math.max(12, (height - H - 40) / 2 + 6);
+        top = Math.max(18, (height - H - 40) / 2);
         tooltip = ItemStack.EMPTY;
+        listW = w * 55 / 100;
 
+        text("Villager", left, top - 12, TEXT);
+        String job = pretty(DESIGN.job);
+        text(job, left + w - textRenderer.getWidth(job), top - 12, DIM);
         window(left, top, w, H);
-        // the spine of the book
-        int spine = left + listW + 8;
-        ctx.fill(spine - 3, top + 6, spine + 3, top + H - 6, 0x18000000);
-        ctx.fill(spine - 1, top + 6, spine + 1, top + H - 6, 0x40000000);
-        banner("VILLAGER LEDGER", width / 2, top - 7);
+        ctx.fill(left + listW, top + 10, left + listW + 1, top + H - 10, BORDER);
 
         drawTrades();
-        drawPortrait(spine + 6, top + 16, left + w - sideW - 14 - spine - 6, H - 26);
-        drawSettings(left + w - sideW - 10, top + 16, sideW);
-        drawCommands(top + H + 7);
 
+        int px = left + listW + 8, pw = w - listW - 16;
+        if (model != null) {
+            InventoryScreen.drawEntity(ctx, px, top + 8, px + pw, top + H - 34, Math.min(54, pw / 2), 0.0625f,
+                    mx, my, model);
+        }
+        button(px, top + H - 26, pw, 18, "Settings", false, this::settings);
+
+        drawCommands(top + H + 6);
         if (!tooltip.isEmpty()) ctx.drawItemTooltip(textRenderer, tooltip, mx, my);
     }
 
-    /** The villager in a picture frame. */
-    private void drawPortrait(int x, int y, int pw, int h) {
-        box(x, y, pw, h, BRASS, WOOD_DARK);
-        box(x + 3, y + 3, pw - 6, h - 6, SLATE, WOOD_DARK);
-        ctx.fillGradient(x + 4, y + 4, x + pw - 4, y + h - 4, 0xFF5B7F95, 0xFFB9C9A8);
-        ctx.fill(x + 4, y + h - 24, x + pw - 4, y + h - 4, 0xFF5E7D3A);
-        ctx.fill(x + 4, y + h - 24, x + pw - 4, y + h - 22, 0xFF7FA04C);
-        if (model != null && pw > 24) {
-            InventoryScreen.drawEntity(ctx, x + 4, y + 4, x + pw - 4, y + h - 8, Math.min(52, pw * 3 / 5), 0.0625f,
-                    mx, my, model);
-        }
-        String shown = DESIGN.name.isBlank() ? pretty(DESIGN.job) : DESIGN.name.trim();
-        box(x + 5, y + h - 17, pw - 10, 12, PANEL, WOOD_DARK);
-        int sw = Math.min(pw - 14, textRenderer.getWidth(shown));
-        fitted(shown, x + (pw - sw) / 2, y + h - 15, pw - 14, TEXT);
-    }
-
-    // ---- villager settings ----
-
-    private void drawSettings(int x, int y, int sw) {
-        text("Details", x, y, ACCENT);
-        rule(x, y + 9, sw);
-        field("name", x, y + 14, sw, "Name (optional)", () -> DESIGN.name, v -> DESIGN.name = v);
-        help(x, y + 14, sw, 15, "Name", "Shown above the villager's head. Leave empty for no name.");
-
-        iconButton(x, y + 33, sw, 18, icon(DESIGN.job), pretty(DESIGN.job),
-                () -> choose("Choose a job", VillagerDesign.JOBS, v -> DESIGN.job = v));
-        help(x, y + 33, sw, 18, "Job", "Changes the villager's outfit. Your trades stay the same.");
-        iconButton(x, y + 54, sw, 18, icon(DESIGN.biome), pretty(DESIGN.biome),
-                () -> choose("Choose a biome", VillagerDesign.BIOMES, v -> DESIGN.biome = v));
-        help(x, y + 54, sw, 18, "Biome style", "The clothing style. It does not move the villager anywhere.");
-
-        toggle(x, y + 78, sw, "Stays still", DESIGN.staysStill, on -> DESIGN.staysStill = on);
-        help(x, y + 78, sw, 15, "Stays still", "The villager never walks or looks around. Good for shops.");
-        toggle(x, y + 96, sw, "Can't be hurt", DESIGN.invincible, on -> DESIGN.invincible = on);
-        help(x, y + 96, sw, 15, "Can't be hurt", "Mobs and survival players cannot damage it.");
+    /** Everything about the villager itself, kept off the main screen. */
+    private void settings() {
+        status = "";
+        modal = () -> {
+            int mw = 200, mh = 152, x = (width - mw) / 2, y = (height - mh) / 2;
+            window(x, y, mw, mh);
+            text("Villager settings", x + 10, y + 10, TEXT);
+            int sw = mw - 20;
+            field("name", x + 10, y + 26, sw, "Name (optional)", () -> DESIGN.name, v -> DESIGN.name = v);
+            help(x + 10, y + 26, sw, 15, "Name", "Shown above the villager's head. Leave empty for no name.");
+            button(x + 10, y + 46, sw, 17, "Job: " + pretty(DESIGN.job), false,
+                    () -> choose("Choose a job", VillagerDesign.JOBS, v -> DESIGN.job = v));
+            button(x + 10, y + 66, sw, 17, "Biome style: " + pretty(DESIGN.biome), false,
+                    () -> choose("Choose a biome", VillagerDesign.BIOMES, v -> DESIGN.biome = v));
+            toggle(x + 10, y + 90, sw, "Stays still", DESIGN.staysStill, on -> DESIGN.staysStill = on);
+            help(x + 10, y + 90, sw, 15, "Stays still", "The villager never walks or looks around.");
+            toggle(x + 10, y + 108, sw, "Can't be hurt", DESIGN.invincible, on -> DESIGN.invincible = on);
+            help(x + 10, y + 108, sw, 15, "Can't be hurt", "Mobs and survival players cannot damage it.");
+            button(x + 10, y + mh - 24, sw, 17, "Done", true, () -> modal = null);
+        };
     }
 
     private void drawCommands(int y) {
@@ -121,8 +108,8 @@ public class VillagerScreen extends ForgeScreen {
                 "Creative mode: puts an egg for this villager in your hotbar. Place it to spawn the villager.");
         glowButton(x + bw + 4, y, bw, 20, "Copy command", ready, this::copy);
         help(x + bw + 4, y, bw, 20, "Copy command", "Copies the /summon command, to paste into a command block.");
-        String line = status.isEmpty() && !ready ? "Press + New trade to start" : status;
-        centred(line, width / 2, y + 24, CREAM);
+        String line = status.isEmpty() && !ready ? "Press + Add trade to start" : status;
+        centred(line, width / 2, y + 24, DIM);
     }
 
     // ---- trade list ----
@@ -134,51 +121,46 @@ public class VillagerScreen extends ForgeScreen {
     private void drawTrades() {
         int max = maxScroll();
         scroll = Math.max(0, Math.min(scroll, max));
-        text("Trades (" + DESIGN.trades.size() + ")", left + 22, top + 16, ACCENT);
-        rule(left + 22, top + 25, listW - 24);
-        int listTop = top + 32, listH = ROWS * ROW, rowW = listW - 24;
+        int listTop = top + 12, listH = ROWS * ROW, x = left + 14, rowW = listW - 22;
 
-        // scroll bar on the far left: a brass handle on a wooden rail
-        box(left + 10, listTop, 8, listH, WOOD, WOOD_DARK);
-        int knobH = max == 0 ? listH - 4 : Math.max(16, (listH - 4) * ROWS / (ROWS + max));
-        int travel = listH - 4 - knobH;
-        int knob = listTop + 2 + (max == 0 ? 0 : travel * scroll / max);
-        box(left + 11, knob, 6, knobH, max == 0 ? BORDER : BRASS, WOOD_DARK);
+        // a thin scroll bar on the far left, only once it is needed
         if (max > 0) {
-            area(left + 10, listTop, 8, listH, (x, y, b) -> {
-                double at = (y - listTop - 2 - knobH / 2.0) / Math.max(1, travel);
+            int knobH = Math.max(16, listH * ROWS / (ROWS + max));
+            int travel = listH - knobH;
+            int knob = listTop + travel * scroll / max;
+            ctx.fill(left + 6, listTop, left + 9, listTop + listH, FIELD);
+            ctx.fill(left + 6, knob, left + 9, knob + knobH, DIM);
+            area(left + 4, listTop, 8, listH, (px, py, b) -> {
+                double at = (py - listTop - knobH / 2.0) / Math.max(1, travel);
                 scroll = (int) Math.round(Math.max(0, Math.min(1, at)) * max);
             }, true);
         }
 
         for (int row = 0; row < ROWS; row++) {
-            int i = scroll + row, x = left + 22, y = listTop + row * ROW;
-            ctx.fill(x, y + ROW - 1, x + rowW, y + ROW, 0x507A5A36); // ledger ruling
+            int i = scroll + row, y = listTop + row * ROW;
             if (i < DESIGN.trades.size()) {
                 Trade trade = DESIGN.trades.get(i);
-                boolean over = hover(x, y, rowW - 16, ROW - 2);
-                if (over) box(x, y, rowW - 16, ROW - 2, HOVER, ACCENT);
-                click(x, y, rowW - 16, ROW - 2, () -> editTrade(trade));
-                help(x, y, rowW - 16, ROW - 2, "Trade " + (i + 1), "Click to change it.");
-                int gap = Math.max(0, (rowW - 16 - 84) / 3);
-                icon(trade.first, x + 3, y + 3);
-                icon(trade.second, x + 22 + gap / 2, y + 3);
-                arrow(x + 46 + gap + (over ? (int) (pulse() * 3) : 0), y + 7, over ? ACCENT : DIM);
-                icon(trade.result, x + 66 + gap * 2, y + 3);
-                int cx = x + rowW - 13;
-                boolean cross = hover(cx, y + 5, 12, 12);
-                box(cx, y + 5, 12, 12, cross ? HOVER : ACCENT, WOOD_DARK);
-                text("x", cx + 3, y + 7, cross ? ACCENT : CREAM);
-                click(cx, y + 5, 12, 12, () -> {
-                    DESIGN.trades.remove(trade);
-                    status = "";
-                });
-                help(cx, y + 5, 12, 12, "Remove", "Deletes this trade.");
+                boolean over = hover(x, y, rowW, ROW - 3);
+                ctx.fill(x, y, x + rowW, y + ROW - 3, over ? HOVER : PANEL_2);
+                click(x, y, rowW, ROW - 3, () -> editTrade(trade));
+                icon(trade.first, x + 4, y + 2);
+                icon(trade.second, x + 24, y + 2);
+                arrow(x + 48, y + 6, DIM);
+                icon(trade.result, x + 66, y + 2);
+                if (over) { // the remove button only shows for the row under the mouse
+                    int cx = x + rowW - 16;
+                    boolean cross = hover(cx, y + 4, 12, 13);
+                    text("x", cx + 3, y + 6, cross ? BAD : DIM);
+                    click(cx, y + 4, 12, 13, () -> {
+                        DESIGN.trades.remove(trade);
+                        status = "";
+                    });
+                }
             } else if (i == DESIGN.trades.size()) {
-                boolean over = hover(x, y, rowW, ROW - 2);
-                box(x, y + 1, rowW, ROW - 3, over ? HOVER : PANEL_2, over ? ACCENT : BORDER);
-                centred("+ New trade", x + rowW / 2, y + 7, over ? ACCENT : TEXT);
-                click(x, y, rowW, ROW - 2, () -> editTrade(null));
+                boolean over = hover(x, y, rowW, ROW - 3);
+                box(x, y, rowW, ROW - 3, over ? HOVER : PANEL, over ? ACCENT : BORDER);
+                centred("+ Add trade", x + rowW / 2, y + 6, over ? ACCENT : DIM);
+                click(x, y, rowW, ROW - 3, () -> editTrade(null));
             }
         }
     }
@@ -205,23 +187,23 @@ public class VillagerScreen extends ForgeScreen {
             int mw = 300, mh = 212, x = (width - mw) / 2, y = (height - mh) / 2 + 4;
             ItemStack[] hovered = {ItemStack.EMPTY};
             window(x, y, mw, mh);
-            banner(existing == null ? "NEW TRADE" : "CHANGE TRADE", width / 2, y - 7);
+            text(existing == null ? "New trade" : "Change trade", x, y - 12, TEXT);
 
             for (int i = 0; i < 3; i++) {
                 Slot slot = slots[i];
                 int rx = x + 12, ry = y + 14 + i * 44, rw = mw - 24;
-                box(rx, ry, rw, 40, i == 2 ? 0xFFDCE3B8 : PANEL_2, i == 2 ? ACCENT_2 : BORDER);
-                text(names[i], rx + 6, ry + 8, i == 2 ? ACCENT_2 : ACCENT);
+                ctx.fill(rx, ry, rx + rw, ry + 40, PANEL_2);
+                text(names[i], rx + 6, ry + 8, i == 2 ? ACCENT : TEXT);
                 text(i == 1 ? "optional" : "", rx + 6, ry + 22, HINT);
                 help(rx, ry, 52, 40, names[i], tips[i]);
 
                 int sx = rx + 56;
                 boolean over = hover(sx, ry + 2, 36, 36);
-                box(sx, ry + 2, 36, 36, FIELD, over ? ACCENT : WOOD_DARK);
+                box(sx, ry + 2, 36, 36, FIELD, over ? ACCENT : BORDER);
                 click(sx, ry + 2, 36, 36, () -> pickItem(slot));
                 if (slot.isEmpty()) {
                     centred("+", sx + 18, ry + 16, ACCENT);
-                    text("Click the box to pick an item", sx + 42, ry + 16, HINT);
+                    text("Click to pick an item", sx + 42, ry + 16, HINT);
                     continue;
                 }
                 var m = ctx.getMatrices();
@@ -312,7 +294,7 @@ public class VillagerScreen extends ForgeScreen {
             int rows = (options.length + 1) / 2;
             int w = 200, h = 24 + rows * 18 + 4, x = (width - w) / 2, y = (height - h) / 2;
             window(x, y, w, h);
-            banner(title, width / 2, y - 7);
+            text(title, x, y - 12, TEXT);
             for (int i = 0; i < options.length; i++) {
                 String option = options[i];
                 iconButton(x + 6 + (i % 2) * 96, y + 20 + (i / 2) * 18, 92, 17, icon(option), pretty(option), () -> {
@@ -440,12 +422,11 @@ public class VillagerScreen extends ForgeScreen {
         click(x, y, w, h, action);
     }
 
-    /** The main action: a red seal of a button. */
+    /** The main action: solid green. */
     private void glowButton(int x, int y, int w, int h, String label, boolean active, Runnable action) {
         boolean over = active && hover(x, y, w, h);
-        box(x, y, w, h, !active ? PANEL_2 : over ? 0xFFC2503F : ACCENT, WOOD_DARK);
-        if (active) box(x + 2, y + 2, w - 4, h - 4, over ? 0xFFC2503F : ACCENT, BRASS);
-        centred(label, x + w / 2, y + (h - 8) / 2, active ? CREAM : HINT);
+        ctx.fill(x, y, x + w, y + h, !active ? PANEL_2 : over ? 0xFF63E69D : ACCENT);
+        centred(label, x + w / 2, y + (h - 8) / 2, active ? ON_ACCENT : HINT);
         if (active) click(x, y, w, h, action);
     }
 

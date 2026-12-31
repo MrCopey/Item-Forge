@@ -19,7 +19,7 @@ import java.util.function.Consumer;
 public class PickerScreen extends ForgeScreen {
     private record Entry(Item item, ItemStack icon, String name, String path, String search) {}
 
-    private static final int CARD_H = 46, GAP = 4;
+    private static final int CARD_H = 22, GAP = 2;
 
     private final List<Entry> all = new ArrayList<>();
     private List<Entry> results = List.of();
@@ -68,71 +68,46 @@ public class PickerScreen extends ForgeScreen {
         focusOn("search", query, this::search); // typing always goes to the search box
 
         boolean searching = !query.trim().isEmpty();
-        int w = Math.min(width - 32, 400), x = (width - w) / 2;
-        if (!searching) {
-            int y = height / 2 - 52;
-            window(x - 10, y, w + 20, 104);
-            banner("ITEM FORGE", width / 2, y - 7);
-            centered("What do you want to make?", width / 2, y + 18, TEXT);
-            searchBox(x + 6, y + 36, w - 12);
-            centered("Start typing to see items", width / 2, y + 68, DIM);
-            centered("Enter picks the first result  -  Esc closes", width / 2, y + 82, HINT);
-            return;
-        }
-        window(x - 10, 12, w + 20, height - 18);
-        banner("ITEM FORGE", width / 2, 5);
-        searchBox(x, 28, w);
-        drawResults(x, w - 8, 56);
+        int w = Math.min(width - 32, 240), x = (width - w) / 2;
+        int y = searching ? 16 : height / 2 - 11;
+        if (!searching) centered("Search for an item", width / 2, y - 18, TEXT);
+        searchBox(x, y, w);
+        if (searching) drawResults(x, w, 46);
     }
 
     private void searchBox(int x, int y, int w) {
-        field("search", x, y, w, 22, 24, "Search items by name or id...", () -> query, this::search);
+        field("search", x, y, w, 22, 24, "Type a name...", () -> query, this::search);
         magnifier(x + 8, y + 6);
     }
 
     private void drawResults(int x, int w, int top) {
-        int bottom = height - 26;
+        int bottom = height - 10;
         if (results.isEmpty()) {
-            centered("No items match \"" + query.trim() + "\"", width / 2, top + 20, DIM);
+            centered("Nothing found", width / 2, top + 16, DIM);
             return;
         }
 
-        int cols = Math.max(1, (w + GAP) / (68 + GAP));
-        int cardW = (w - (cols - 1) * GAP) / cols;
-        int rows = (results.size() + cols - 1) / cols;
-        int contentH = rows * (CARD_H + GAP) - GAP, viewH = bottom - top;
+        int contentH = results.size() * (CARD_H + GAP) - GAP, viewH = bottom - top;
         scroll = Math.max(0, Math.min(scroll, contentH - viewH));
 
-        Entry hovered = null;
         clipStart(x, top, x + w, bottom);
         for (int i = 0; i < results.size(); i++) {
-            int cx = x + (i % cols) * (cardW + GAP), cy = top + (i / cols) * (CARD_H + GAP) - scroll;
+            int cy = top + i * (CARD_H + GAP) - scroll;
             if (cy + CARD_H < top || cy > bottom) continue;
             Entry e = results.get(i);
-            boolean over = hover(cx, cy, cardW, CARD_H);
-            if (over) hovered = e;
-            box(cx, cy, cardW, CARD_H, over ? HOVER : PANEL_2, over ? ACCENT : i == 0 ? ACCENT_2 : BORDER);
-            var m = ctx.getMatrices();
-            m.pushMatrix();
-            m.translate(cx + cardW / 2f - 12, cy + 4);
-            m.scale(1.5f, 1.5f);
-            ctx.drawItem(e.icon, 0, 0);
-            m.popMatrix();
-            int nw = Math.min(cardW - 6, textRenderer.getWidth(e.name));
-            fitted(e.name, cx + (cardW - nw) / 2, cy + 33, cardW - 6, TEXT);
-            click(cx, cy, cardW, CARD_H, () -> open(e));
+            boolean over = hover(x, cy, w, CARD_H);
+            ctx.fill(x, cy, x + w, cy + CARD_H, over ? HOVER : PANEL);
+            if (i == 0) ctx.fill(x, cy, x + 2, cy + CARD_H, ACCENT);
+            ctx.drawItem(e.icon, x + 6, cy + 3);
+            fitted(e.name, x + 28, cy + 7, w - 32, TEXT);
+            click(x, cy, w, CARD_H, () -> open(e));
         }
         clipEnd();
 
         if (contentH > viewH) {
             int bar = Math.max(16, viewH * viewH / contentH);
             int by = top + (viewH - bar) * scroll / (contentH - viewH);
-            box(x + w + 3, top, 6, viewH, WOOD, WOOD_DARK);
-            box(x + w + 3, by, 6, bar, BRASS, WOOD_DARK);
-        }
-        centered(results.size() == 1 ? "1 item" : results.size() + " items", width / 2, height - 21, DIM);
-        if (hovered != null) {
-            ctx.drawTooltip(textRenderer, Text.literal(hovered.name + " (" + hovered.path + ")"), mx, my);
+            ctx.fill(x + w + 4, by, x + w + 6, by + bar, BORDER);
         }
     }
 

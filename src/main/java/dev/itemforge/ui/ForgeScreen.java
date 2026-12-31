@@ -17,12 +17,11 @@ import java.util.function.Supplier;
 
 /** A tiny immediate-mode toolkit: widgets are drawn every frame and register their own click areas. */
 public abstract class ForgeScreen extends Screen {
-    // A workshop look: parchment pages in wooden frames, with rust and forest green accents.
-    static final int PANEL = 0xFFE9D8B4, PANEL_2 = 0xFFDBC597, BORDER = 0xFF7A5A36;
-    static final int ACCENT = 0xFFA63D2F, ACCENT_2 = 0xFF2F6B4F, TEXT = 0xFF2E1E12, DIM = 0xFF6E563C;
-    static final int BAD = 0xFFB02A2A, GOOD = 0xFF2E6B32;
-    static final int HOVER = 0xFFF8ECC9, FIELD = 0xFFFAF2DC, HINT = 0xFF9C8464, CREAM = 0xFFFFF4D6;
-    static final int SLATE = 0xFF2A211B, WOOD = 0xFF6B4423, WOOD_DARK = 0xFF2E1B0D, BRASS = 0xFFD9A93F;
+    // A minimal look: flat dark surfaces, plenty of space and a single green accent.
+    static final int PANEL = 0xFF1B1D21, PANEL_2 = 0xFF26292F, BORDER = 0xFF33373F;
+    static final int ACCENT = 0xFF3DDC84, ACCENT_2 = 0xFF3DDC84, TEXT = 0xFFF2F3F5, DIM = 0xFF8B919C;
+    static final int BAD = 0xFFFF6B6B, GOOD = 0xFF3DDC84;
+    static final int HOVER = 0xFF32363E, FIELD = 0xFF121316, HINT = 0xFF5F6570, ON_ACCENT = 0xFF07140C;
 
     interface PointAction {
         void at(double x, double y, int button);
@@ -97,14 +96,14 @@ public abstract class ForgeScreen extends Screen {
 
     private void drawHelp() {
         List<OrderedText> lines = new ArrayList<>();
-        lines.add(Text.literal(helpTitle).formatted(Formatting.GOLD).asOrderedText());
+        lines.add(Text.literal(helpTitle).formatted(Formatting.GREEN).asOrderedText());
         lines.addAll(textRenderer.wrapLines(Text.literal(helpText), Math.min(190, width / 2)));
         ctx.drawOrderedTooltip(textRenderer, lines, mx, my);
     }
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        context.fillGradient(0, 0, width, height, 0xC01A1008, 0xE00D0804);
+        context.fill(0, 0, width, height, 0xE80E0F11);
     }
 
     @Override
@@ -137,51 +136,14 @@ public abstract class ForgeScreen extends Screen {
         ctx.disableScissor();
     }
 
-    /** A square, bevelled block. */
     void box(int x, int y, int w, int h, int fill, int border) {
         ctx.fill(x, y, x + w, y + h, border);
         ctx.fill(x + 1, y + 1, x + w - 1, y + h - 1, fill);
-        if (w >= 10 && h >= 10) {
-            ctx.fill(x + 1, y + 1, x + w - 1, y + 2, 0x50FFFFFF);
-            ctx.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0x30000000);
-        }
     }
 
-    /** A wooden frame with brass corners around a parchment page. */
+    /** A plain card. */
     void window(int x, int y, int w, int h) {
-        ctx.fill(x + 4, y + 4, x + w + 4, y + h + 4, 0x60000000);
-        ctx.fill(x, y, x + w, y + h, WOOD_DARK);
-        ctx.fill(x + 1, y + 1, x + w - 1, y + h - 1, WOOD);
-        for (int gy = y + 2; gy < y + h - 1; gy += 3) {
-            ctx.fill(x + 1, gy, x + 5, gy + 1, 0x40000000);
-            ctx.fill(x + w - 5, gy + 1, x + w - 1, gy + 2, 0x40000000);
-        }
-        ctx.fill(x + 5, y + 5, x + w - 5, y + h - 5, BRASS);
-        ctx.fill(x + 6, y + 6, x + w - 6, y + h - 6, PANEL);
-        for (int cx : new int[]{x + 1, x + w - 5}) {
-            for (int cy : new int[]{y + 1, y + h - 5}) {
-                ctx.fill(cx, cy, cx + 4, cy + 4, BRASS);
-                ctx.fill(cx + 1, cy + 1, cx + 3, cy + 3, WOOD_DARK);
-            }
-        }
-    }
-
-    /** A red ribbon with a title on it, centred on {@code cx}. */
-    void banner(String title, int cx, int y) {
-        int half = textRenderer.getWidth(title) / 2 + 12;
-        for (int side : new int[]{-1, 1}) {
-            int tail = cx + side * (half + 5);
-            ctx.fill(tail - 6, y + 4, tail + 6, y + 15, 0xFF6E241B);
-            ctx.fill(tail + side * 3, y + 8, tail + side * 6, y + 11, WOOD);
-        }
-        box(cx - half, y, half * 2, 14, ACCENT, WOOD_DARK);
-        ctx.drawCenteredTextWithShadow(textRenderer, title, cx, y + 3, CREAM);
-    }
-
-    /** A double ruled line. */
-    void rule(int x, int y, int w) {
-        ctx.fill(x, y, x + w, y + 1, BORDER);
-        ctx.fill(x, y + 2, x + w, y + 3, 0x507A5A36);
+        box(x, y, w, h, PANEL, BORDER);
     }
 
     void text(String s, int x, int y, int color) {
@@ -194,15 +156,15 @@ public abstract class ForgeScreen extends Screen {
 
     void button(int x, int y, int w, int h, String label, boolean selected, Runnable action) {
         boolean over = hover(x, y, w, h);
-        box(x, y, w, h, selected ? ACCENT : over ? HOVER : PANEL_2, selected ? WOOD_DARK : over ? ACCENT : BORDER);
+        ctx.fill(x, y, x + w, y + h, selected ? ACCENT : over ? HOVER : PANEL_2);
         int tw = Math.min(w - 4, textRenderer.getWidth(label));
-        fitted(label, x + (w - tw) / 2, y + (h - 8) / 2, w - 4, selected ? CREAM : TEXT);
+        fitted(label, x + (w - tw) / 2, y + (h - 8) / 2, w - 4, selected ? ON_ACCENT : TEXT);
         click(x, y, w, h, action);
     }
 
     void toggle(int x, int y, int w, String label, boolean on, Consumer<Boolean> set) {
-        box(x, y + 2, 22, 11, on ? ACCENT_2 : PANEL_2, on ? WOOD_DARK : BORDER);
-        box(on ? x + 12 : x + 1, y + 3, 9, 9, CREAM, WOOD_DARK);
+        ctx.fill(x, y + 2, x + 22, y + 13, on ? ACCENT : BORDER);
+        ctx.fill(on ? x + 13 : x + 2, y + 4, on ? x + 20 : x + 9, y + 11, on ? ON_ACCENT : TEXT);
         fitted(label, x + 28, y + 4, w - 28, on ? TEXT : DIM);
         click(x, y, w, 15, () -> set.accept(!on));
     }
@@ -220,7 +182,7 @@ public abstract class ForgeScreen extends Screen {
             focusSeen = true;
             focusSetter = set;
         }
-        box(x, y, w, h, FIELD, focused ? ACCENT : hover(x, y, w, h) ? ACCENT_2 : BORDER);
+        box(x, y, w, h, FIELD, focused ? ACCENT : hover(x, y, w, h) ? DIM : BORDER);
         int ty = y + (h - 8) / 2;
         String value = focused ? buffer : get.get();
         int inner = w - pad - 4;
