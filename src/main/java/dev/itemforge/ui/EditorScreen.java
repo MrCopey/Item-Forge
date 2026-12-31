@@ -120,8 +120,8 @@ public class EditorScreen extends ForgeScreen {
         this.activeLine = spec.name;
     }
 
-    /** The longest command the game can send to a server. */
-    private static final int MAX_COMMAND = 32767;
+    /** Paper-based servers kick players who send a longer command than this. */
+    private static final int MAX_SENT = 256;
 
     /** Set when another screen asked for an item: the give buttons become Done and Cancel. */
     private Screen parent;
@@ -332,9 +332,14 @@ public class EditorScreen extends ForgeScreen {
             return;
         }
         String full = command();
-        if (full.length() - 1 > MAX_COMMAND) {
-            client.keyboard.setClipboard(full);
-            say("Too long to run, so it was copied instead", BAD);
+        if (full.length() - 1 > MAX_SENT) {
+            // Creative mode can hand over the same item without sending a command.
+            if (client.player.getAbilities().creativeMode) {
+                giveCreative();
+            } else {
+                client.keyboard.setClipboard(full);
+                say("Too long to send, so it was copied", BAD);
+            }
             return;
         }
         client.player.networkHandler.sendChatCommand(full.substring(1));

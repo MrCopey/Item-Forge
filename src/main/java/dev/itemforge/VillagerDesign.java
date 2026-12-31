@@ -11,12 +11,14 @@ import net.minecraft.registry.RegistryWrapper;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.Locale;
 
 /** A custom villager: its job, its biome and its trades. */
 public class VillagerDesign {
     /** Command blocks take at most this many characters. */
     public static final int MAX_COMMAND = 32500;
+    /** Paper-based servers kick players who send a longer command than this. */
+    public static final int MAX_SENT = 256;
 
     public static final String[] JOBS = {"armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman",
             "fletcher", "leatherworker", "librarian", "mason", "shepherd", "toolsmith", "weaponsmith", "nitwit"};
@@ -92,24 +94,8 @@ public class VillagerDesign {
     public String biome = "plains";
     public final List<Trade> trades = new ArrayList<>();
     public String name = "";
-    /** Seconds between restocks; 0 means the timer is off. */
-    public int restockSeconds = 0;
     public boolean staysStill = false;
     public boolean invincible = false;
-    /** Lets the restock command find villagers summoned from this design. */
-    private final String tag = "itemforge_" + Integer.toHexString(ThreadLocalRandom.current().nextInt(0x100000, 0x1000000));
-
-    public boolean needsRestock() {
-        return trades.stream().anyMatch(t -> t.stock > 0);
-    }
-
-    /** For a repeating, always active command block: refills every trade once per period. */
-    public String restockCommand() {
-        return "/execute if predicate {condition:\"minecraft:time_check\",period:" + restockSeconds * 20L
-                + ",value:0} as @e[type=minecraft:villager,tag=" + tag
-                + "] run data modify entity @s Offers.Recipes[].uses set value 0";
-    }
-
     private static String item(Slot slot, RegistryWrapper.WrapperLookup registries) {
         NbtElement nbt = ItemStack.CODEC.encodeStart(registries.getOps(NbtOps.INSTANCE), slot.stack).getOrThrow();
         if (nbt instanceof NbtCompound compound) {
@@ -136,7 +122,7 @@ public class VillagerDesign {
         // Level 5 stops the game replacing the job or adding trades of its own.
         return "/summon minecraft:villager " + position
                 + " {VillagerData:{profession:\"minecraft:" + job + "\",type:\"minecraft:" + biome + "\",level:5}"
-                + ",PersistenceRequired:1b,Tags:[\"" + tag + "\"]" + extras()
+                + ",PersistenceRequired:1b" + extras()
                 + ",Offers:{Recipes:[" + String.join(",", recipes) + "]}}";
     }
 
@@ -146,6 +132,14 @@ public class VillagerDesign {
         if (staysStill) out += ",NoAI:1b";
         if (invincible) out += ",Invulnerable:1b";
         return out;
+    }
+
+    /** A spawn egg holding the whole villager, so no command has to be sent. */
+    public String spawnEgg(RegistryWrapper.WrapperLookup registries) {
+        String summon = command("~ ~ ~", registries);
+        String data = "{id:\"minecraft:villager\"," + summon.substring(summon.indexOf('{') + 1);
+        String label = name.isBlank() ? job.substring(0, 1).toUpperCase(Locale.ROOT) + job.substring(1) + " shop" : name.trim();
+        return "minecraft:villager_spawn_egg[entity_data=" + data + ",item_name=" + ItemSpec.quote(label) + "]";
     }
 
     /** Stacks depend on the current world's registries, so rebuild them when the screen opens. */

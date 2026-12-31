@@ -1,9 +1,12 @@
 package dev.itemforge.ui;
 
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.itemforge.VillagerDesign;
 import dev.itemforge.VillagerDesign.Slot;
 import dev.itemforge.VillagerDesign.Trade;
 import net.minecraft.client.gui.screen.ingame.InventoryScreen;
+import net.minecraft.command.argument.ItemStringReader;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.passive.VillagerEntity;
 import net.minecraft.item.ItemStack;
@@ -47,8 +50,6 @@ public class VillagerScreen extends ForgeScreen {
         model.setVillagerData(new VillagerData(type, job, 5));
     }
 
-    private static final int[] RESTOCK_TIMES = {0, 30, 60, 300, 600, 1200};
-    private static final String[] RESTOCK_NAMES = {"Off", "30 sec", "1 min", "5 min", "10 min", "20 min"};
     private static final int[] STOCKS = {0, 1, 5, 12, 64};
 
     @Override
@@ -107,41 +108,20 @@ public class VillagerScreen extends ForgeScreen {
                 () -> choose("Choose a biome", VillagerDesign.BIOMES, v -> DESIGN.biome = v));
         help(x, y + 49, sw, 18, "Biome style", "The clothing style. It does not move the villager anywhere.");
 
-        int index = 0;
-        for (int i = 0; i < RESTOCK_TIMES.length; i++) {
-            if (RESTOCK_TIMES[i] == DESIGN.restockSeconds) index = i;
-        }
-        int next = RESTOCK_TIMES[(index + 1) % RESTOCK_TIMES.length];
-        text("Restock timer", x, y + 72, DIM);
-        button(x, y + 82, sw, 16, RESTOCK_NAMES[index], index > 0, () -> {
-            DESIGN.restockSeconds = next;
-            status = "";
-        });
-        help(x, y + 71, sw, 27, "Restock timer",
-                "Refills sold out trades this often. It needs a second command in a repeating command block: "
-                        + "press Copy restock below. Click to change the time.");
-
-        toggle(x, y + 104, sw, "Stays still", DESIGN.staysStill, on -> DESIGN.staysStill = on);
-        help(x, y + 104, sw, 15, "Stays still", "The villager never walks or looks around. Good for shops.");
-        toggle(x, y + 121, sw, "Can't be hurt", DESIGN.invincible, on -> DESIGN.invincible = on);
-        help(x, y + 121, sw, 15, "Can't be hurt", "Mobs and survival players cannot damage it.");
+        toggle(x, y + 74, sw, "Stays still", DESIGN.staysStill, on -> DESIGN.staysStill = on);
+        help(x, y + 74, sw, 15, "Stays still", "The villager never walks or looks around. Good for shops.");
+        toggle(x, y + 91, sw, "Can't be hurt", DESIGN.invincible, on -> DESIGN.invincible = on);
+        help(x, y + 91, sw, 15, "Can't be hurt", "Mobs and survival players cannot damage it.");
     }
 
     private void drawCommands(int y) {
         boolean ready = !DESIGN.trades.isEmpty();
-        boolean timer = ready && DESIGN.restockSeconds > 0 && DESIGN.needsRestock();
-        int bw = Math.min(110, (w - 8) / 3), x = width / 2 - (bw * 3 + 8) / 2;
-        glowButton(x, y, bw, 20, "Summon now", ready, this::run);
-        help(x, y, bw, 20, "Summon now", "Spawns the villager where you are standing. Needs permission to use /summon.");
-        glowButton(x + bw + 4, y, bw, 20, "Copy summon", ready, this::copy);
-        help(x + bw + 4, y, bw, 20, "Copy summon", "Copies the command, to paste into a command block.");
-        glowButton(x + 2 * (bw + 4), y, bw, 20, "Copy restock", timer, () -> {
-            client.keyboard.setClipboard(DESIGN.restockCommand());
-            status = "Copied. Use a Repeating, Always Active command block";
-        });
-        help(x + 2 * (bw + 4), y, bw, 20, "Copy restock", timer
-                ? "Paste into a command block set to Repeating and Always Active. Time must be passing in the world."
-                : "Turn on the restock timer and give at least one trade a stock limit.");
+        int bw = Math.min(130, (w - 4) / 2), x = width / 2 - bw - 2;
+        glowButton(x, y, bw, 20, "Get spawn egg", ready, this::giveEgg);
+        help(x, y, bw, 20, "Get spawn egg",
+                "Creative mode: puts an egg for this villager in your hotbar. Place it to spawn the villager.");
+        glowButton(x + bw + 4, y, bw, 20, "Copy command", ready, this::copy);
+        help(x + bw + 4, y, bw, 20, "Copy command", "Copies the /summon command, to paste into a command block.");
         String line = status.isEmpty() && !ready ? "Press + New trade to start" : status;
         centred(line, width / 2, y + 25, DIM);
     }
@@ -375,16 +355,37 @@ public class VillagerScreen extends ForgeScreen {
         return DESIGN.command(position, client.world.getRegistryManager());
     }
 
-    private void run() {
+    private void giveEgg() {
         String command = command("~ ~ ~");
-        if (command.length() > VillagerDesign.MAX_COMMAND) {
-            client.keyboard.setClipboard(command);
-            status = "Too long to run, so it was copied";
+        if (!client.player.getAbilities().creativeMode) {
+            // Without creative only a short command can safely be sent; anything longer gets copied.
+            if (command.length() - 1 <= VillagerDesign.MAX_SENT) {
+                client.player.networkHandler.sendChatCommand(command.substring(1));
+                status = "Not in creative, so sent /summon instead";
+            } else {
+                client.keyboard.setClipboard(command("~ ~1 ~"));
+                status = "Needs creative. Command copied instead";
+            }
             return;
         }
-        client.player.networkHandler.sendChatCommand(command.substring(1));
-        status = DESIGN.restockSeconds > 0 && DESIGN.needsRestock()
-                ? "Sent. Now press Copy restock for the timer" : "Sent. Needs permission to use /summon";
+        try {
+            var registries = client.world.getRegistryManager();
+            var read = new ItemStringReader(registries).consume(new StringReader(DESIGN.spawnEgg(registries)));
+            ItemStack egg = new ItemStack(read.item(), 1, read.components());
+            var inventory = client.player.getInventory();
+            int slot = inventory.getSelectedSlot();
+            for (int i = 0; i < 9; i++) {
+                if (inventory.getStack(i).isEmpty()) {
+                    slot = i;
+                    break;
+                }
+            }
+            inventory.setStack(slot, egg.copy());
+            client.interactionManager.clickCreativeStack(egg, 36 + slot);
+            status = "Egg is in hotbar slot " + (slot + 1) + ". Place it to spawn";
+        } catch (CommandSyntaxException e) {
+            status = "Could not make the egg: " + e.getMessage();
+        }
     }
 
     private void copy() {

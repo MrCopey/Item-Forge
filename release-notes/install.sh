@@ -16,5 +16,5 @@ cat <<TEXT
 4. Put both jars in your \`mods\` folder. Remove any older Item Forge jar.
 5. Start the Fabric profile. Press **I** for the item editor or **V** for the villager editor.
 
-This is a client-side mod. Creating items needs creative mode or permission to use /give. Summoning villagers needs permission to use /summon.
+This is a client-side mod. Creating items needs creative mode or permission to use /give. Villager spawn eggs need creative mode.
 TEXT
