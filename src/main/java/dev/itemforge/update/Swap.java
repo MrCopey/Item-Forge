@@ -31,6 +31,6 @@ public final class Swap {
                 Thread.sleep(500);
             }
         }
-        // Still locked: leave the download in place, and the next game session tries again.
+        // Still locked: the old jar stays, and the next game session offers the update again.
     }
 }
